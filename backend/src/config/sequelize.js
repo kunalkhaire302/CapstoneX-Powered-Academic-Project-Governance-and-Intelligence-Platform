@@ -16,7 +16,8 @@ module.exports = {
   test: {
     username: process.env.DB_USER || 'capstonex',
     password: process.env.DB_PASS || 'capstonex_pass',
-    database: 'capstonex_test',
+    database: process.env.DB_NAME || 'capstonex_test',
+    port: Number(process.env.DB_PORT || 5432),
     host: process.env.DB_HOST || 'localhost',
     dialect: 'postgres',
     logging: false,
