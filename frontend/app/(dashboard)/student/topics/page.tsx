@@ -159,17 +159,21 @@ export default function StudentTopicsPage() {
                     <h4 className="text-sm font-semibold text-thunder">AI Analysis</h4>
                   </div>
                   
-                  {topic.ai_scores ? (
+                  {Number.isFinite(topic.ai_scores?.overall) ? (
                     <div className="space-y-3.5">
                       <ScoreBar label="Overall Score" score={topic.ai_scores.overall} icon={Star} colorClass="text-thunder text-sm" />
                       <ScoreBar label="Uniqueness" score={topic.ai_scores.uniqueness} icon={Target} colorClass="text-slate" />
                       <ScoreBar label="Impact" score={topic.ai_scores.impact} icon={TrendingUp} colorClass="text-slate" />
                       <ScoreBar label="Feasibility" score={topic.ai_scores.feasibility} icon={CheckCircle} colorClass="text-slate" />
+                      {topic.analysis_evidence?.model_version && <p className="text-xs text-slate">Analysis version {topic.analysis_evidence.model_version}</p>}
+                      {topic.analysis_evidence?.similar_projects?.map((match: { id: string; title: string; reason: string }) => (
+                        <p key={match.id || match.title} className="text-xs text-slate"><strong>{match.title}</strong> {match.reason}</p>
+                      ))}
                     </div>
                   ) : (
                     <div className="flex items-center justify-center p-6 bg-surface rounded-lg border border-dashed border-border">
                       <span className="text-xs text-slate flex items-center gap-2 font-medium">
-                        <Search className="w-4 h-4 animate-pulse text-brand"/> AI Analysis Pending...
+                        <Search className="w-4 h-4 animate-pulse text-brand"/> {topic.analysis_state === 'failed' ? 'Analysis unavailable. Your proposal is ready for human review.' : topic.analysis_state ? 'Awaiting analysis' : 'No analysis available'}
                       </span>
                     </div>
                   )}

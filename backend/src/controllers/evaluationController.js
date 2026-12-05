@@ -1,4 +1,5 @@
-const { Evaluation, Group, User } = require('../models');
+const { institutionScope } = require('../utils/authorization');
+const { sequelize, Evaluation, Group, GroupMember, User } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { createAuditLog } = require('../utils/auditLog');
 
@@ -6,17 +7,15 @@ const createEvaluation = async (req, res, next) => {
   try {
     const { group_id, student_id, type, rubric_json, total_score, max_score } = req.body;
 
-    // RBAC: Ensure mentor is assigned to the group
-    const group = await Group.findByPk(group_id);
-    if (!group) return res.status(404).json({ error: 'Group not found.' });
-    if (group.mentor_id !== req.user.id) {
-      return res.status(403).json({ error: 'Access denied: You are not the mentor for this group.' });
-    }
-
-    const evaluation = await Evaluation.create({
-      group_id, mentor_id: req.user.id, student_id, type,
-      rubric_json, total_score, max_score: max_score || 100,
-      submitted_at: new Date(),
+    const evaluation = await sequelize.transaction(async transaction => {
+      const group = await Group.findOne({ where: { id: group_id, ...institutionScope(req.user), mentor_id: req.user.id },
+        transaction, lock: transaction.LOCK.UPDATE });
+      if (!group) throw Object.assign(new Error('Assigned group not found.'), { statusCode: 404 });
+      if (student_id && !await GroupMember.findOne({ where: { group_id, student_id, status: 'accepted' }, transaction })) {
+        throw Object.assign(new Error('Evaluation requires an accepted group member.'), { statusCode: 400 });
+      }
+      return Evaluation.create({ group_id, mentor_id: req.user.id, student_id, type, rubric_json,
+        total_score, max_score, submitted_at: new Date() }, { transaction });
     });
     await createAuditLog({ userId: req.user.id, action: 'evaluation.created', entityType: 'evaluation', entityId: evaluation.id, ipAddress: req.ip });
     res.status(201).json({ message: 'Evaluation submitted.', evaluation });
@@ -36,7 +35,7 @@ const listEvaluations = async (req, res, next) => {
     const { rows, count } = await Evaluation.findAndCountAll({
       where,
       include: [
-        { model: Group, attributes: ['id', 'name'] },
+        { model: Group, where: institutionScope(req.user), attributes: ['id', 'name'] },
         { model: User, as: 'evaluator', attributes: ['id', 'name'] },
         { model: User, as: 'evaluated_student', attributes: ['id', 'name'] },
       ],
@@ -56,6 +55,8 @@ const updateEvaluation = async (req, res, next) => {
       return res.status(403).json({ error: 'Access denied: You can only update your own evaluations.' });
     }
 
+    if (!await Group.findOne({ where: { id: evaluation.group_id, mentor_id: req.user.id, ...institutionScope(req.user) } })) return res.status(403).json({ error: 'Current mentor assignment required.' });
+    if (req.body.total_score > evaluation.max_score) return res.status(400).json({ error: 'Score exceeds maximum.' });
     const { rubric_json, total_score, ai_feedback } = req.body;
     await evaluation.update({
       ...(rubric_json && { rubric_json }), ...(total_score !== undefined && { total_score }),

@@ -94,9 +94,10 @@ async def run_pipeline_checks():
     print("\nAll AI modules tested successfully without fatal errors.")
 
 
-def test_all():
+def test_all(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.ml.train_risk.MODEL_DIR", str(tmp_path))
     asyncio.run(run_pipeline_checks())
 
 
 if __name__ == "__main__":
-    test_all()
+    asyncio.run(run_pipeline_checks())

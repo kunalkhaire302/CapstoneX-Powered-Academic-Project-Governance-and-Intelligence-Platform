@@ -32,12 +32,15 @@ const User = sequelize.define('users', {
   skills: { type: DataTypes.JSONB, defaultValue: [] },
   interests: { type: DataTypes.JSONB, defaultValue: [] },
   is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+  sessions_revoked_at: { type: DataTypes.DATE },
+  session_version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   last_login_at: { type: DataTypes.DATE },
 });
 
 const Group = sequelize.define('groups', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   name: { type: DataTypes.STRING(255), allowNull: false },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
   join_code: { type: DataTypes.STRING(10), unique: true },
   topic_id: { type: DataTypes.UUID },
   mentor_id: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
@@ -72,6 +75,11 @@ const Topic = sequelize.define('topics', {
   domain_tags: { type: DataTypes.JSONB, defaultValue: [] },
   technology_tags: { type: DataTypes.JSONB, defaultValue: [] },
   file_url: { type: DataTypes.STRING(500) },
+  analysis_state: { type: DataTypes.STRING(20) },
+  analysis_attempt: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  analysis_due: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+  analysis_claim: { type: DataTypes.UUID },
+  analysis_evidence: { type: DataTypes.JSONB },
   ai_scores: { type: DataTypes.JSONB, defaultValue: {} },
   ai_suggestions: { type: DataTypes.JSONB, defaultValue: {} },
   status: {

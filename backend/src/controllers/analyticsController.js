@@ -1,41 +1,44 @@
-const { sequelize, User, Group, GroupMember, Topic, Logbook, Evaluation, Notification } = require('../models');
+const { institutionScope } = require('../utils/authorization');
+const { sequelize, User, Group, GroupMember, Topic, Logbook, Evaluation } = require('../models');
 const { Op } = require('sequelize');
 
 const getSystemAnalytics = async (req, res, next) => {
   try {
+    const scope = institutionScope(req.user);
+    const children = { include: [{ model: Group, attributes: [], where: scope }] };
     const [totalUsers, totalGroups, totalTopics, totalLogbooks, totalEvaluations] = await Promise.all([
-      User.count({ where: { is_active: true } }),
-      Group.count(),
-      Topic.count(),
-      Logbook.count(),
-      Evaluation.count(),
+      User.count({ where: { ...scope, is_active: true } }),
+      Group.count({ where: scope }),
+      Topic.count(children),
+      Logbook.count(children),
+      Evaluation.count(children),
     ]);
 
     const usersByRole = await User.findAll({
       attributes: ['role', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      where: { is_active: true }, group: ['role'], raw: true,
+      where: { ...scope, is_active: true }, group: ['role'], raw: true,
     });
 
     const groupsByStatus = await Group.findAll({
       attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      group: ['status'], raw: true,
+      where: scope, group: ['status'], raw: true,
     });
 
     const topicsByStatus = await Topic.findAll({
-      attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      group: ['status'], raw: true,
+      attributes: ['status', [sequelize.fn('COUNT', sequelize.col('topics.id')), 'count']],
+      ...children, group: ['topics.status'], raw: true,
     });
 
     // Submission rate last 7 days
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const recentSubmissions = await Logbook.count({
-      where: { submitted_at: { [Op.gte]: sevenDaysAgo } },
+      ...children, where: { submitted_at: { [Op.gte]: sevenDaysAgo } },
     });
 
     // Evaluations completed this month
     const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const monthlyEvaluations = await Evaluation.count({
-      where: { submitted_at: { [Op.gte]: startOfMonth } },
+      ...children, where: { submitted_at: { [Op.gte]: startOfMonth } },
     });
 
     res.json({
@@ -50,9 +53,9 @@ const getDepartmentAnalytics = async (req, res, next) => {
   try {
     const department = req.query.department || req.user.department;
     const groups = await Group.findAll({
-      where: department ? { department } : {},
+      where: { ...institutionScope(req.user), ...(department && { department }), ...(req.user.role === 'mentor' && { mentor_id: req.user.id }) },
       include: [
-        { model: Topic, as: 'topic', attributes: ['id', 'status'] },
+        { model: Topic, as: 'topics', attributes: ['id', 'status'] },
         { model: GroupMember, as: 'members', attributes: ['id'] },
       ],
     });
@@ -67,8 +70,9 @@ const getDepartmentAnalytics = async (req, res, next) => {
     let totalMembers = 0;
     groups.forEach(g => {
       stats.byStatus[g.status] = (stats.byStatus[g.status] || 0) + 1;
-      if (g.topic) {
-        if (g.topic.status === 'approved') stats.topicsApproved++;
+      const selected = g.topics.find(t => t.id === g.topic_id);
+      if (selected) {
+        if (selected.status === 'approved') stats.topicsApproved++;
         else stats.topicsPending++;
       }
       totalMembers += g.members ? g.members.length : 0;

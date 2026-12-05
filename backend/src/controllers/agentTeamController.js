@@ -1,3 +1,4 @@
+const { institutionScope } = require('../utils/authorization');
 const { Op } = require('sequelize');
 const { AgentRun, AgentTask, AgentApproval, Group, GroupMember, User } = require('../models');
 const { createAuditLog } = require('../utils/auditLog');
@@ -52,7 +53,7 @@ const listRuns = async (req, res, next) => {
       await assertGroupAccess(req.user, req.query.group_id);
       where.group_id = req.query.group_id;
     } else if (req.user.role === 'student') {
-      const memberships = await GroupMember.findAll({ where: { student_id: req.user.id }, attributes: ['group_id'], raw: true });
+      const memberships = await GroupMember.findAll({ where: { student_id: req.user.id, status: 'accepted' }, attributes: ['group_id'], raw: true });
       where.group_id = { [Op.in]: memberships.map(item => item.group_id) };
     } else if (req.user.role === 'mentor') {
       const groups = await Group.findAll({ where: { mentor_id: req.user.id }, attributes: ['id'], raw: true });
@@ -65,7 +66,7 @@ const listRuns = async (req, res, next) => {
       where,
       include: [
         { model: AgentTask, as: 'tasks', separate: true, order: [['sequence', 'ASC']] },
-        { model: Group, as: 'group', attributes: ['id', 'name', 'department', 'status'] },
+        { model: Group, as: 'group', where: institutionScope(req.user), attributes: ['id', 'name', 'department', 'status'] },
         { model: User, as: 'creator', attributes: ['id', 'name', 'role'] },
       ],
       order: [['created_at', 'DESC']], limit,

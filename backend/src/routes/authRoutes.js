@@ -9,11 +9,11 @@ const { loginLimiter, recoveryLimiter } = require('../middleware/rateLimiter');
 const registerSchema = Joi.object({
   name: Joi.string().min(2).max(255).required(),
   email: Joi.string().email().required(),
-  password: Joi.string().min(8).optional(),
+  password: Joi.string().min(8).max(72).required(),
   role: Joi.string().valid('student').default('student'),
   department: Joi.string().optional(),
-  institution_id: Joi.string().uuid().optional(),
-  firebase_uid: Joi.string().optional(),
+  institution_id: Joi.forbidden(),
+  firebase_uid: Joi.forbidden(),
   sap_id: Joi.string().optional(),
   roll_no: Joi.string().optional(),
   branch: Joi.string().optional(),
@@ -22,11 +22,11 @@ const registerSchema = Joi.object({
 const adminRegisterSchema = Joi.object({
   name: Joi.string().min(2).max(255).required(),
   email: Joi.string().email().required(),
-  password: Joi.string().min(8).optional(),
+  password: Joi.string().min(8).max(72).required(),
   role: Joi.string().valid('mentor', 'admin').required(),
   department: Joi.string().optional(),
-  institution_id: Joi.string().uuid().optional(),
-  firebase_uid: Joi.string().optional(),
+  institution_id: Joi.forbidden(),
+  firebase_uid: Joi.forbidden(),
 });
 
 const loginSchema = Joi.object({

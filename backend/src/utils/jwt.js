@@ -16,6 +16,7 @@ const generateAccessToken = (user) => {
   return jwt.sign(
     {
       id: user.id,
+      sv: user.session_version,
       email: user.email,
       role: user.role,
       name: user.name,
@@ -30,7 +31,7 @@ const generateAccessToken = (user) => {
  */
 const generateRefreshToken = (user) => {
   return jwt.sign(
-    { id: user.id, email: user.email },
+    { id: user.id, email: user.email, sv: user.session_version },
     JWT_REFRESH_SECRET,
     { expiresIn: JWT_REFRESH_EXPIRY, algorithm: 'HS256' }
   );

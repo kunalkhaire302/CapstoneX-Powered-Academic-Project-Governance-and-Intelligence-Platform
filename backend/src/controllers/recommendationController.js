@@ -37,7 +37,7 @@ const analyzeProblem = async (req, res, next) => {
 
     // RBAC: Check if user belongs to group_id
     if (group_id) {
-      const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id } });
+      const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, status: 'accepted' } });
       if (!isMember) {
         return res.status(403).json({ error: 'Access denied: You are not a member of this group.' });
       }
@@ -205,7 +205,8 @@ const getProblemSimilar = async (req, res, next) => {
  */
 const getRecommendation = async (req, res, next) => {
   try {
-    const recommendation = await Recommendation.findByPk(req.params.id, {
+    const recommendation = await Recommendation.findOne({
+      where: { id: req.params.id, student_id: req.user.id },
       include: [{ model: ProblemStatement, attributes: ['id', 'title', 'status'] }],
     });
 
@@ -330,7 +331,7 @@ const saveDraft = async (req, res, next) => {
 
     // RBAC: Check if user belongs to group_id
     if (group_id) {
-      const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id } });
+      const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, status: 'accepted' } });
       if (!isMember) {
         return res.status(403).json({ error: 'Access denied: You are not a member of this group.' });
       }
@@ -357,7 +358,7 @@ const saveDraft = async (req, res, next) => {
 
     let draft;
     if (id) {
-      draft = await ProblemStatement.findByPk(id);
+      draft = await ProblemStatement.findOne({ where: { id, student_id: req.user.id } });
       if (!draft) return res.status(404).json({ error: 'Draft not found.' });
       if (draft.student_id !== req.user.id) return res.status(403).json({ error: 'Access denied.' });
       await draft.update(draftData);

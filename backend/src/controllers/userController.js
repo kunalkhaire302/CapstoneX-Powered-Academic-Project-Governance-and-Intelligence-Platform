@@ -1,4 +1,5 @@
-const { Op } = require('sequelize');
+const { institutionScope } = require('../utils/authorization');
+const { Op, literal } = require('sequelize');
 const { User, Institution, GroupMember, Group } = require('../models');
 const { parsePagination, paginatedResponse, parseSort } = require('../utils/pagination');
 const { createAuditLog } = require('../utils/auditLog');
@@ -16,7 +17,7 @@ const listUsers = async (req, res, next) => {
     const { search, role, department, is_active } = req.query;
     const order = parseSort(req.query.sortBy, req.query.order, ['name', 'email', 'role', 'created_at']);
 
-    const where = {};
+    const where = institutionScope(req.user);
     if (search) {
       where[Op.or] = [
         { name: { [Op.iLike]: `%${search}%` } },
@@ -47,7 +48,9 @@ const listUsers = async (req, res, next) => {
  */
 const getUser = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id, {
+    if (req.user.role === 'student' && req.user.id !== req.params.id) return res.status(403).json({ error: 'Access denied.' });
+    const user = await User.findOne({
+      where: { id: req.params.id, ...institutionScope(req.user) },
       attributes: { exclude: ['password_hash'] },
       include: [
         { model: Institution, attributes: ['id', 'name'] },
@@ -72,18 +75,18 @@ const getUser = async (req, res, next) => {
  */
 const updateUser = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id);
+    const user = await User.findOne({ where: { id: req.params.id, ...institutionScope(req.user) } });
     if (!user) {
       return res.status(404).json({ error: 'User not found.' });
     }
 
-    const { name, role, department, institution_id, avatar_url, skills, interests, is_active, sap_id, roll_no, branch } = req.body;
+    const { name, role, department, avatar_url, skills, interests, is_active, sap_id, roll_no, branch } = req.body;
 
     await user.update({
       ...(name && { name }),
       ...(role && { role }),
       ...(department !== undefined && { department }),
-      ...(institution_id && { institution_id }),
+      ...((is_active === false || role && role !== user.role) && { session_version: literal('session_version + 1'), sessions_revoked_at: new Date() }),
       ...(avatar_url !== undefined && { avatar_url }),
       ...(skills && { skills }),
       ...(interests && { interests }),
@@ -113,22 +116,22 @@ const updateUser = async (req, res, next) => {
  */
 const deleteUser = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id);
+    const user = await User.findOne({ where: { id: req.params.id, ...institutionScope(req.user) } });
     if (!user) {
       return res.status(404).json({ error: 'User not found.' });
     }
 
-    await user.destroy();
+    await user.update({ is_active: false, session_version: literal('session_version + 1'), sessions_revoked_at: new Date() });
 
     await createAuditLog({
       userId: req.user.id,
-      action: 'user.deleted',
+      action: 'user.deactivated',
       entityType: 'user',
       entityId: user.id,
       ipAddress: req.ip,
     });
 
-    res.json({ message: 'User deleted successfully.' });
+    res.json({ message: 'User deactivated successfully.' });
   } catch (error) {
     next(error);
   }
@@ -140,6 +143,7 @@ const deleteUser = async (req, res, next) => {
  */
 const bulkImport = async (req, res, next) => {
   try {
+    institutionScope(req.user);
     if (!req.file) {
       return res.status(400).json({ error: 'CSV file is required.' });
     }
@@ -165,7 +169,7 @@ const bulkImport = async (req, res, next) => {
         const branch = record.branch || record.department;
         const sap_id = record.sap_id || record.sapid || record.sap_id_number;
         const roll_no = record.roll_no || record.rollno || record.roll_number;
-        const providedPassword = record.password || 'CapstoneX@2024';
+        const providedPassword = record.password || require('crypto').randomBytes(32).toString('base64url');
 
         if (!name || !email) {
           results.errors.push({ email: email || 'unknown', reason: 'Missing name or email' });
@@ -205,9 +209,7 @@ const bulkImport = async (req, res, next) => {
           } catch (fbErr) {
             // If already exists in Firebase, just fetch them
             if (fbErr.code === 'auth/email-already-exists') {
-              const fbUser = await firebaseAuth.getUserByEmail(email);
-              firebase_uid = fbUser.uid;
-              await firebaseAuth.updateUser(firebase_uid, { password: providedPassword, displayName: name });
+              throw Object.assign(new Error('Identity already exists. Link it through verified sign-in.'), { statusCode: 409 });
             } else {
               throw new Error(`Firebase Auth error: ${fbErr.message}`);
             }
@@ -294,8 +296,9 @@ const updateProfile = async (req, res, next) => {
  */
 const adminCreateUser = async (req, res, next) => {
   try {
-    const { name, email, password, role, department, institution_id, sap_id, roll_no, branch } = req.body;
+    const { name, email, password, role, department, sap_id, roll_no, branch } = req.body;
     
+    institutionScope(req.user);
     if (!name || !email || !role) {
       return res.status(400).json({ error: 'Name, email, and role are required.' });
     }
@@ -313,7 +316,7 @@ const adminCreateUser = async (req, res, next) => {
     }
 
     let passwordHash = null;
-    let providedPassword = password || 'CapstoneX@2024';
+    const providedPassword = password || require('crypto').randomBytes(32).toString('base64url');
     passwordHash = await bcrypt.hash(providedPassword, 12);
 
     let firebase_uid = null;
@@ -328,9 +331,7 @@ const adminCreateUser = async (req, res, next) => {
         firebase_uid = fbUser.uid;
       } catch (fbErr) {
         if (fbErr.code === 'auth/email-already-exists') {
-          const fbUser = await firebaseAuth.getUserByEmail(email);
-          firebase_uid = fbUser.uid;
-          await firebaseAuth.updateUser(firebase_uid, { password: providedPassword, displayName: name });
+          throw Object.assign(new Error('Identity already exists. Link it through verified sign-in.'), { statusCode: 409 });
         } else {
           return res.status(500).json({ error: `Firebase Auth error: ${fbErr.message}` });
         }
@@ -344,7 +345,7 @@ const adminCreateUser = async (req, res, next) => {
       firebase_uid,
       role,
       department,
-      institution_id: institution_id || req.user.institution_id,
+      ...institutionScope(req.user),
       sap_id: role === 'student' ? sap_id : null,
       roll_no: role === 'student' ? roll_no : null,
       branch: role === 'student' ? branch : null,

@@ -55,6 +55,7 @@ const addRequestId = (req, res, next) => {
 // Security, Parsing, and Performance Middleware
 // ──────────────────────────────────────────
 app.use(addRequestId);
+app.use('/api', (req, res, next) => { res.set({ 'X-Request-Id': req.id, 'Cache-Control': 'private, no-store' }); next(); });
 app.use(helmet());
 app.use(compression());
 const allowedOrigins = new Set([
@@ -115,6 +116,7 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/meetings', require('./routes/meetingRoutes'));
 app.use('/api/topics', topicRoutes);
 app.use('/api/logbooks', logbookRoutes);
 app.use('/api/evaluations', evaluationRoutes);
@@ -154,7 +156,10 @@ const startServer = async () => {
       logger.warn('⚠️  DB_SYNC is enabled; use migrations for persistent environments');
     }
     const { resumePendingRuns } = require('./services/agentTeamService');
-    if (process.env.AGENT_WORKER_MODE !== 'external') await resumePendingRuns();
+    if (process.env.AGENT_WORKER_MODE !== 'external') {
+      await resumePendingRuns();
+      require('./services/topicAnalysis').startTopicWorker();
+    }
   } catch (error) {
     logger.error(`PostgreSQL connection failed: ${error.message}`);
     if (process.env.NODE_ENV === 'production') throw error;

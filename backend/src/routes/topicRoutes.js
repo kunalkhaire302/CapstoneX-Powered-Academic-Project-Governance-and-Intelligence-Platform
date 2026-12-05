@@ -3,12 +3,13 @@ const { submitTopic, listTopics, approveTopic, rejectTopic } = require('../contr
 const { verifyToken } = require('../middleware/auth');
 const { checkRole } = require('../middleware/rbac');
 const { validate } = require('../middleware/validator');
+const Joi = require('joi');
 const schemas = require('../utils/schemas');
 
 router.use(verifyToken);
 router.post('/', checkRole('student'), validate(schemas.submitTopic), submitTopic);
 router.get('/', listTopics);
 router.put('/:id/approve', checkRole('mentor', 'admin'), approveTopic);
-router.put('/:id/reject', checkRole('mentor', 'admin'), rejectTopic);
+router.put('/:id/reject', checkRole('mentor', 'admin'), validate(Joi.object({ reason: Joi.string().trim().min(1).max(4000).required(), request_revision: Joi.boolean() })), rejectTopic);
 
 module.exports = router;

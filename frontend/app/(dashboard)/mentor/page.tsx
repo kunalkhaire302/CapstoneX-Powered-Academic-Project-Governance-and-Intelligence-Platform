@@ -28,7 +28,7 @@ function WelcomeBanner() {
             {greeting}, {user?.name?.split(' ')[0] || 'Mentor'} 👋
           </h2>
           <p className="text-slate-300 max-w-lg">
-            Here's an overview of your assigned groups and pending logbook reviews.
+            Review your assigned groups and their pending logbooks.
           </p>
         </div>
       </div>

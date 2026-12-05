@@ -1,3 +1,4 @@
+const { institutionScope } = require('../utils/authorization');
 const { Logbook, LogbookFeedback, User, Group, GroupMember } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { createAuditLog } = require('../utils/auditLog');
@@ -72,7 +73,7 @@ const listLogbooks = async (req, res, next) => {
       where,
       include: [
         { model: User, as: 'student', attributes: ['id', 'name', 'email'] },
-        { model: Group, attributes: ['id', 'name'] },
+        { model: Group, where: institutionScope(req.user), attributes: ['id', 'name'] },
         { model: LogbookFeedback, as: 'feedback', include: [{ model: User, as: 'mentor', attributes: ['id', 'name'] }] },
       ],
       order: [['week_number', 'DESC'], ['created_at', 'DESC']],
