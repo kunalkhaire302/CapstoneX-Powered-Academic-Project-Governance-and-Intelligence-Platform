@@ -1,3 +1,4 @@
+const { institutionScope } = require('../utils/authorization');
 const { AuditLog, User } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { Op } = require('sequelize');
@@ -14,7 +15,7 @@ const listAuditLogs = async (req, res, next) => {
 
     const { rows, count } = await AuditLog.findAndCountAll({
       where,
-      include: [{ model: User, attributes: ['id', 'name', 'email', 'role'] }],
+      include: [{ model: User, where: institutionScope(req.user), attributes: ['id', 'name', 'email', 'role'] }],
       order: [['created_at', 'DESC']], limit, offset, distinct: true,
     });
     res.json(paginatedResponse(rows, count, page, limit));

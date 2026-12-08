@@ -69,7 +69,7 @@ async def analyze_problem_statement(
     Returns:
         Complete recommendation report dictionary
     """
-    logger.info(f"🔍 Starting 12-step analysis for: {title}")
+    logger.info("Starting project analysis")
 
     # ──────────────────────────────────────────
     # Step 1: Analyze Domain

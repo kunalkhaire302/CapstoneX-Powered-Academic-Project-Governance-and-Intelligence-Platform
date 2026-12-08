@@ -95,6 +95,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from app.core.tracing import trace_request
+app.middleware("http")(trace_request)
+
 # CORS
 app.add_middleware(
     CORSMiddleware,
@@ -180,7 +183,7 @@ except ImportError:
 @app.get("/api/ai/health")
 async def health_check():
     """Basic health check — always responds if the service is running."""
-    return {"status": "healthy", "service": "capstonex-ai-service", "version": "2.0.0"}
+    return {"status": "healthy", "service": "capstonex-ai-service", "version": "2.0.0", "revision": os.getenv("RENDER_GIT_COMMIT")}
 
 
 @app.get("/api/ai/health/detailed")

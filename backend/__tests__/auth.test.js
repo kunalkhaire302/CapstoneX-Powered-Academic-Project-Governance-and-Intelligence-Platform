@@ -57,7 +57,7 @@ describe('Auth Middleware', () => {
       email: 'test@test.com',
       role: 'student',
       name: 'Test',
-      institution_id: 'inst1',
+      institution_id: 'inst1', is_active: true, session_version: 0,
     });
 
     await verifyToken(req, res, next);

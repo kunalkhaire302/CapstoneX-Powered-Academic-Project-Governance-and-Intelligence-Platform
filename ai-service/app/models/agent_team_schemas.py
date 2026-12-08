@@ -45,7 +45,7 @@ class Finding(BaseModel):
 class WorkerResult(BaseModel):
     agent: AgentKey
     status: Literal["completed", "failed", "needs_revision"] = "completed"
-    confidence: float = Field(ge=0, le=1)
+    confidence: Optional[float] = None
     summary: str = Field(min_length=1, max_length=3000)
     findings: List[Finding] = Field(default_factory=list, max_length=12)
     recommendations: List[str] = Field(default_factory=list, max_length=12)
@@ -59,9 +59,9 @@ class WorkerResult(BaseModel):
 
 class QualityReport(BaseModel):
     passed: bool
-    score: float = Field(ge=0, le=1)
+    score: Optional[float] = None
     evidence_coverage: float = Field(ge=0, le=1)
-    consistency_score: float = Field(ge=0, le=1)
+    consistency_score: Optional[float] = None
     revision_required: bool
     issues: List[str] = Field(default_factory=list, max_length=20)
     reviewed_agents: List[str] = Field(default_factory=list)
@@ -81,7 +81,7 @@ class AgentTeamResponse(BaseModel):
     run_id: str
     project_id: str
     status: Literal["completed", "failed"]
-    confidence: float = Field(ge=0, le=1)
+    confidence: Optional[float] = None
     plan: List[Dict[str, Any]]
     tasks: List[WorkerResult]
     quality: QualityReport

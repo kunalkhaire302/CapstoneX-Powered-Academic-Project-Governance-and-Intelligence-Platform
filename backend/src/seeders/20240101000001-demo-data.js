@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 
 module.exports = {
   async up(queryInterface) {
+    if (process.env.NODE_ENV === 'production' || process.env.CAPSTONEX_BOOTSTRAP_DEMO !== 'true') throw new Error('Demo seeding requires an explicitly enabled development database.');
     const hash = await bcrypt.hash('CapstoneX@2024', 12);
     const now = new Date();
     const institutionId = uuidv4();
@@ -40,9 +41,9 @@ module.exports = {
     // Groups
     const groupIds = [uuidv4(), uuidv4(), uuidv4()];
     await queryInterface.bulkInsert('groups', [
-      { id: groupIds[0], name: 'Team Alpha', join_code: 'ALPHA1', mentor_id: mentorIds[0], department: 'Computer Science', batch_year: 2024, status: 'in_progress', max_members: 4, created_at: now, updated_at: now },
-      { id: groupIds[1], name: 'Team Beta', join_code: 'BETA02', mentor_id: mentorIds[1], department: 'Computer Science', batch_year: 2024, status: 'not_started', max_members: 4, created_at: now, updated_at: now },
-      { id: groupIds[2], name: 'Team Gamma', join_code: 'GAMMA3', mentor_id: mentorIds[2], department: 'Information Technology', batch_year: 2024, status: 'submitted', max_members: 3, created_at: now, updated_at: now },
+      { institution_id: institutionId, id: groupIds[0], name: 'Team Alpha', join_code: 'ALPHA1', mentor_id: mentorIds[0], department: 'Computer Science', batch_year: 2024, status: 'in_progress', max_members: 4, created_at: now, updated_at: now },
+      { institution_id: institutionId, id: groupIds[1], name: 'Team Beta', join_code: 'BETA02', mentor_id: mentorIds[1], department: 'Computer Science', batch_year: 2024, status: 'not_started', max_members: 4, created_at: now, updated_at: now },
+      { institution_id: institutionId, id: groupIds[2], name: 'Team Gamma', join_code: 'GAMMA3', mentor_id: mentorIds[2], department: 'Information Technology', batch_year: 2024, status: 'submitted', max_members: 3, created_at: now, updated_at: now },
     ]);
 
     // Group Members
@@ -60,15 +61,11 @@ module.exports = {
       { id: topicIds[1], group_id: groupIds[2], title: 'Blockchain-Based Certificate Verification Platform', abstract: 'A decentralized platform for issuing and verifying academic certificates using blockchain technology.', domain_tags: JSON.stringify(['Blockchain', 'Security']), technology_tags: JSON.stringify(['Solidity', 'Node.js', 'React']), status: 'submitted', submitted_at: now, created_at: now, updated_at: now },
     ]);
 
-    await queryInterface.bulkUpdate('groups', { topic_id: topicIds[0] }, { id: groupIds[0] });
-    await queryInterface.bulkUpdate('groups', { topic_id: topicIds[1] }, { id: groupIds[2] });
+    await queryInterface.bulkUpdate('groups', { topic_id: topicIds[0] }, { institution_id: institutionId, id: groupIds[0] });
+    await queryInterface.bulkUpdate('groups', { topic_id: topicIds[1] }, { institution_id: institutionId, id: groupIds[2] });
   },
 
-  async down(queryInterface) {
-    await queryInterface.bulkDelete('group_members', null, {});
-    await queryInterface.bulkDelete('topics', null, {});
-    await queryInterface.bulkDelete('groups', null, {});
-    await queryInterface.bulkDelete('users', null, {});
-    await queryInterface.bulkDelete('institutions', null, {});
+  async down() {
+    throw new Error('Demo fixtures share academic tables. Dispose of the dedicated demo database to remove them.');
   },
 };

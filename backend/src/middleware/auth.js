@@ -16,61 +16,43 @@ const verifyToken = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    let decoded = null;
-
-    // Try Firebase token verification first
+    let user;
+    let firebaseUser;
+    const attributes = ['id', 'email', 'role', 'name', 'department', 'institution_id',
+      'is_active', 'session_version', 'sessions_revoked_at'];
     const firebaseAuth = getFirebaseAuth();
     if (firebaseAuth) {
       try {
-        const firebaseUser = await firebaseAuth.verifyIdToken(token);
-        // Find the user in our database by firebase UID or email
-        const user = await User.findOne({
-          where: { email: firebaseUser.email },
-          attributes: ['id', 'email', 'role', 'name', 'institution_id'],
-        });
-        if (!user) {
-          return res.status(401).json({ error: 'User not found. Please register first.' });
-        }
-        req.user = {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          name: user.name,
-          institution_id: user.institution_id,
-        };
-        return next();
-      } catch (firebaseErr) {
-        // Not a Firebase token, try local JWT
-        logger.debug('Firebase token verification failed, trying local JWT');
+        firebaseUser = await firebaseAuth.verifyIdToken(token, true);
+      } catch {
+        logger.debug('Trying local token verification');
       }
     }
-
-    // Local JWT verification
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (jwtErr) {
-      if (jwtErr.name === 'TokenExpiredError') {
-        return res.status(401).json({ error: 'Token expired. Please refresh.' });
+    if (firebaseUser) {
+      user = await User.findOne({ where: { firebase_uid: firebaseUser.uid }, attributes });
+      if (!user || (user.sessions_revoked_at &&
+          firebaseUser.auth_time * 1000 <= user.sessions_revoked_at.getTime())) {
+        return res.status(401).json({ error: 'Session expired. Please login again.' });
       }
-      return res.status(401).json({ error: 'Invalid token.' });
+    } else {
+      let decoded;
+      try {
+        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      } catch (error) {
+        return res.status(401).json({ error: error.name === 'TokenExpiredError'
+          ? 'Token expired. Please refresh.' : 'Invalid token.' });
+      }
+      user = await User.findByPk(decoded.id, { attributes });
+      if (!user || (decoded.sv ?? 0) !== user.session_version) {
+        return res.status(401).json({ error: 'Session expired. Please login again.' });
+      }
     }
-
-    // Look up user from decoded token
-    const user = await User.findByPk(decoded.id, {
-      attributes: ['id', 'email', 'role', 'name', 'institution_id'],
-    });
-    if (!user) {
-      return res.status(401).json({ error: 'User account not found.' });
+    if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated.' });
+    const { id, email, role, name, department, institution_id } = user;
+    if (!institution_id && req.baseUrl !== '/api/auth') {
+      return res.status(403).json({ code:'INSTITUTION_REQUIRED', error:'Join your institution before opening the workspace.' });
     }
-
-    req.user = {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-      institution_id: user.institution_id,
-    };
-
+    req.user = { id, email, role, name, department, institution_id };
     next();
   } catch (error) {
     logger.error('Auth middleware error:', error);

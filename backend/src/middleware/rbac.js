@@ -1,6 +1,6 @@
 /**
  * Role-Based Access Control (RBAC) middleware.
- * Supports 6 roles: student, mentor, coordinator, hod, admin, accreditation
+ * Uses the student, mentor and admin roles stored on the user account.
  *
  * Usage:
  *   router.get('/admin-only', verifyToken, checkRole('admin'), handler);

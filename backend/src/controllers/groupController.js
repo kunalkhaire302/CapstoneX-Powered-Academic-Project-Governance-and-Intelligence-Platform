@@ -1,8 +1,43 @@
-const { Group, GroupMember, User, Topic } = require('../models');
-const { v4: uuidv4 } = require('uuid');
+const { institutionScope } = require('../utils/authorization');
+const { sequelize, Group, GroupMember, User, Topic } = require('../models');
 const { createAuditLog } = require('../utils/auditLog');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { Op } = require('sequelize');
+
+function reject(statusCode, message) {
+  throw Object.assign(new Error(message), { statusCode });
+}
+
+async function availableStudent(studentId, actor, transaction, creator = false) {
+  const where = { id: studentId, ...institutionScope(actor), is_active: true };
+  if (!creator) where.role = 'student';
+  const student = await User.findOne({ where, transaction, lock: transaction.LOCK.UPDATE });
+  if (!student) reject(404, 'Student not found.');
+  const membership = await GroupMember.findOne({ where: {
+    student_id: studentId, status: { [Op.in]: ['pending', 'accepted'] },
+  }, transaction });
+  if (membership) reject(409, 'Student already belongs to a group or has a pending invitation.');
+}
+
+async function lockedGroup(where, actor, transaction) {
+  const group = await Group.findOne({ where: { ...where, ...institutionScope(actor) }, transaction, lock: transaction.LOCK.UPDATE });
+  if (!group) reject(404, 'Group not found.');
+  return group;
+}
+
+async function reserveMember(group, studentId, actor, status, transaction) {
+  if (group.status !== 'forming') reject(409, 'Group formation is closed.');
+  await availableStudent(studentId, actor, transaction);
+  const [enrollments] = await sequelize.query('SELECT cohort_id FROM cohort_enrollments WHERE student_id=:student',
+    { replacements: {student: studentId}, transaction });
+  if ((group.cohort_id || enrollments.length) && group.cohort_id !== enrollments[0]?.cohort_id) reject(409, 'Group and student cohorts must match.');
+  const count = await GroupMember.count({ where: {
+    group_id: group.id, status: { [Op.in]: ['pending', 'accepted'] },
+  }, transaction });
+  if (count >= group.max_members) reject(409, 'Group is full.');
+  return GroupMember.create({ group_id: group.id, student_id: studentId,
+    role_in_group: 'member', status }, { transaction });
+}
 
 /**
  * Create a new capstone group
@@ -14,23 +49,20 @@ const createGroup = async (req, res, next) => {
     const crypto = require('crypto');
     const join_code = crypto.randomBytes(4).toString('hex').toUpperCase();
 
-    const group = await Group.create({
-      id: uuidv4(),
-      name,
-      join_code,
-      department: department || req.user.department,
-      batch_year: batch_year || new Date().getFullYear(),
-      max_members: max_members || 4,
-      status: 'forming',
-    });
-
-    // Add creator as leader
-    await GroupMember.create({
-      id: uuidv4(),
-      group_id: group.id,
-      student_id: req.user.id,
-      role_in_group: 'leader',
-      status: 'accepted',
+    const group = await sequelize.transaction(async transaction => {
+      await availableStudent(req.user.id, req.user, transaction, true);
+      const [enrollments] = await sequelize.query('SELECT cohort_id FROM cohort_enrollments WHERE student_id=:student', { replacements: { student:req.user.id }, transaction });
+      const policy=await require('../services/teamPolicy').forInstitution(req.user.institution_id,transaction);
+      const capacity=max_members ?? policy.default_capacity;
+      if(capacity<policy.minimum) reject(400,'Capacity is below the institutional team minimum.');
+      const created = await Group.create({
+        cohort_id: enrollments[0]?.cohort_id || null,
+        name, join_code, ...institutionScope(req.user), department: department || req.user.department,
+        batch_year: batch_year || new Date().getFullYear(), min_members:policy.minimum, max_members:capacity, status: 'forming',
+      }, { transaction });
+      await GroupMember.create({ group_id: created.id, student_id: req.user.id,
+        role_in_group: 'leader', status: 'accepted' }, { transaction });
+      return created;
     });
 
     await createAuditLog({ userId: req.user.id, action: 'group.created', entityType: 'group', entityId: group.id, ipAddress: req.ip });
@@ -46,22 +78,10 @@ const createGroup = async (req, res, next) => {
 const joinGroup = async (req, res, next) => {
   try {
     const join_code = req.body.join_code.trim().toUpperCase();
-    const group = await Group.findOne({ where: { join_code } });
-    if (!group) return res.status(404).json({ error: 'Invalid join code' });
-    if (group.status !== 'forming') return res.status(409).json({ error: 'This group is no longer accepting members' });
-
-    const memberCount = await GroupMember.count({ where: { group_id: group.id, status: { [Op.in]: ['pending', 'accepted'] } } });
-    if (memberCount >= group.max_members) return res.status(400).json({ error: 'Group is full' });
-
-    const existing = await GroupMember.findOne({ where: { student_id: req.user.id, status: { [Op.in]: ['pending', 'accepted'] } } });
-    if (existing) return res.status(409).json({ error: 'You already belong to a group or have a pending invitation' });
-
-    await GroupMember.create({
-      id: uuidv4(),
-      group_id: group.id,
-      student_id: req.user.id,
-      role_in_group: 'member',
-      status: 'accepted'
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({ join_code }, req.user, transaction);
+      await reserveMember(target, req.user.id, req.user, 'accepted', transaction);
+      return target;
     });
 
     await createAuditLog({ userId: req.user.id, action: 'group.joined', entityType: 'group', entityId: group.id, ipAddress: req.ip });
@@ -77,10 +97,10 @@ const joinGroup = async (req, res, next) => {
 const listGroups = async (req, res, next) => {
   try {
     const { page, limit, offset } = parsePagination(req.query);
-    const where = {};
+    const where = institutionScope(req.user);
 
     if (req.user.role === 'student') {
-      const memberships = await GroupMember.findAll({ where: { student_id: req.user.id }, attributes: ['group_id'] });
+      const memberships = await GroupMember.findAll({ where: { student_id: req.user.id, status: { [Op.in]: ['accepted', 'pending'] } }, attributes: ['group_id'] });
       where.id = { [Op.in]: memberships.map(m => m.group_id) };
     } else if (req.user.role === 'mentor') {
       where.mentor_id = req.user.id;
@@ -111,7 +131,8 @@ const listGroups = async (req, res, next) => {
  */
 const getGroup = async (req, res, next) => {
   try {
-    const group = await Group.findByPk(req.params.id, {
+    const group = await Group.findOne({
+      where: { id: req.params.id, ...institutionScope(req.user) },
       include: [
         { model: User, as: 'mentor', attributes: ['id', 'name', 'email'] },
 
@@ -140,19 +161,27 @@ const getGroup = async (req, res, next) => {
 /**
  * Update group details
  */
+async function assignMentor(group, id, actor, transaction) {
+  const mentor = await User.findOne({ where: { id, role:'mentor', is_active:true, ...institutionScope(actor) },
+    transaction, lock: transaction.LOCK.UPDATE });
+  if (!mentor) reject(404, 'Mentor not found.');
+  if (group.mentor_id !== id && mentor.mentor_capacity !== null) {
+    const used = await Group.count({ where: { mentor_id:id, status: { [Op.ne]:'archived' } },transaction });
+    if (used >= mentor.mentor_capacity) reject(409, 'Mentor capacity has been reached.');
+  }
+  await group.update({mentor_id:id}, {transaction});
+}
+
 const updateGroup = async (req, res, next) => {
   try {
-    const group = await Group.findByPk(req.params.id);
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-
-    if (req.user.role !== 'admin') {
-      if (group.mentor_id !== req.user.id) return res.status(403).json({ error: 'You are not assigned to this group' });
-      if (req.body.mentor_id !== undefined || req.body.status !== undefined) return res.status(403).json({ error: 'Only administrators can reassign mentors or change group status' });
-    }
-
-    const { name, mentor_id, status } = req.body;
-    await group.update({ name: name || group.name, mentor_id: mentor_id || group.mentor_id, status: status || group.status });
-
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({id:req.params.id},req.user,transaction);
+      const { mentor_id,name,status } = req.body;
+      if (req.user.role !== 'admin' && (target.mentor_id !== req.user.id || mentor_id !== undefined || status !== undefined)) reject(403, 'Administrator permission required.');
+      if (target.status === 'archived' || status === 'archived') reject(409,'Use project archival for finalized records.');
+      if (mentor_id) await assignMentor(target,mentor_id,req.user,transaction);
+      return target.update({ ...(name && {name}), ...(status && {status}) },{transaction});
+    });
     await createAuditLog({ userId: req.user.id, action: 'group.updated', entityType: 'group', entityId: group.id, ipAddress: req.ip });
     res.json(group);
   } catch (error) {
@@ -168,28 +197,12 @@ const inviteMember = async (req, res, next) => {
     const { student_id } = req.body;
     const group_id = req.params.id;
 
-    const group = await Group.findByPk(group_id);
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-    if (group.status !== 'forming') return res.status(400).json({ error: 'Group is already locked or pending approval' });
-
-    // Ensure requester is leader
-    const requester = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, role_in_group: 'leader' } });
-    if (!requester && req.user.role !== 'admin') return res.status(403).json({ error: 'Only the leader can invite members' });
-
-    // Check if group is full
-    const memberCount = await GroupMember.count({ where: { group_id, status: { [Op.in]: ['pending', 'accepted'] } } });
-    if (memberCount >= group.max_members) return res.status(400).json({ error: 'Group is full' });
-
-    // Check if student is already in a group
-    const existingMembership = await GroupMember.findOne({ where: { student_id, status: { [Op.in]: ['pending', 'accepted'] } } });
-    if (existingMembership) return res.status(400).json({ error: 'Student is already in a group or has a pending invite' });
-
-    const invite = await GroupMember.create({
-      id: uuidv4(),
-      group_id,
-      student_id,
-      role_in_group: 'member',
-      status: 'pending'
+    const invite = await sequelize.transaction(async transaction => {
+      const group = await lockedGroup({ id: group_id }, req.user, transaction);
+      if (req.user.role !== 'admin' && !await GroupMember.findOne({
+        where: { group_id, student_id: req.user.id, role_in_group: 'leader', status: 'accepted' }, transaction,
+      })) reject(403, 'Only the leader can invite members.');
+      return reserveMember(group, student_id, req.user, 'pending', transaction);
     });
 
     res.status(201).json({ message: 'Invitation sent', invite });
@@ -206,11 +219,15 @@ const respondToInvite = async (req, res, next) => {
     const { status } = req.body; // 'accepted' or 'rejected'
     if (!['accepted', 'rejected'].includes(status)) return res.status(400).json({ error: 'Invalid status' });
 
-    const invite = await GroupMember.findOne({ where: { id: req.params.invite_id, student_id: req.user.id } });
-    if (!invite) return res.status(404).json({ error: 'Invitation not found' });
-    if (invite.status !== 'pending') return res.status(400).json({ error: 'Invitation is not pending' });
-
-    await invite.update({ status });
+    const invite = await sequelize.transaction(async transaction => {
+      const where = { id: req.params.invite_id, student_id: req.user.id };
+      const invitation = await GroupMember.findOne({ where, transaction });
+      if (!invitation) reject(404, 'Invitation not found.');
+      const group = await lockedGroup({ id: invitation.group_id }, req.user, transaction);
+      await invitation.reload({ transaction });
+      if (invitation.status !== 'pending' || group.status !== 'forming') reject(409, 'Invitation is closed.');
+      return invitation.update({ status }, { transaction });
+    });
     res.json({ message: `Invitation ${status}`, invite });
   } catch (error) {
     next(error);
@@ -223,23 +240,17 @@ const respondToInvite = async (req, res, next) => {
 const lockGroup = async (req, res, next) => {
   try {
     const group_id = req.params.id;
-    const group = await Group.findByPk(group_id);
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-    if (group.status !== 'forming') return res.status(400).json({ error: 'Group is not in forming state' });
-
-    // Ensure requester is leader
-    const requester = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, role_in_group: 'leader' } });
-    if (!requester && req.user.role !== 'admin') return res.status(403).json({ error: 'Only the leader can lock the group' });
-
-    // Check minimum members
-    const memberCount = await GroupMember.count({ where: { group_id, status: 'accepted' } });
-    if (memberCount < 2) return res.status(400).json({ error: 'Group must have at least 2 accepted members to lock' });
-
-    await group.update({ status: 'pending_approval' });
-    
-    // Auto-cancel pending invites
-    await GroupMember.update({ status: 'rejected' }, { where: { group_id, status: 'pending' } });
-
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({ id: group_id }, req.user, transaction);
+      if (target.status !== 'forming') reject(409, 'Group is not forming.');
+      if (req.user.role !== 'admin' && !await GroupMember.findOne({
+        where: { group_id, student_id: req.user.id, role_in_group: 'leader', status: 'accepted' }, transaction,
+      })) reject(403, 'Only the leader can lock the group.');
+      const count = await GroupMember.count({ where: { group_id, status: 'accepted' }, transaction });
+      if (count < target.min_members) reject(400, 'Group needs '+target.min_members+' accepted members.');
+      await GroupMember.update({ status: 'rejected' }, { where: { group_id, status: 'pending' }, transaction });
+      return target.update({ status: 'pending_approval' }, { transaction });
+    });
     res.json({ message: 'Group locked and submitted for approval', group });
   } catch (error) {
     next(error);
@@ -254,14 +265,12 @@ const allocateMentor = async (req, res, next) => {
     const { mentor_id } = req.body;
     const group_id = req.params.id;
 
-    const group = await Group.findByPk(group_id);
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-    if (group.status !== 'topics_submitted') return res.status(400).json({ error: 'Group must submit topics before mentor allocation' });
-
-    const mentor = await User.findOne({ where: { id: mentor_id, role: 'mentor' } });
-    if (!mentor) return res.status(404).json({ error: 'Mentor not found' });
-
-    await group.update({ mentor_id });
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({ id: group_id }, req.user, transaction);
+      if (target.status !== 'topics_submitted') reject(409, 'Group must submit proposals before allocation.');
+      await assignMentor(target, mentor_id, req.user, transaction);
+      return target;
+    });
     await createAuditLog({ userId: req.user.id, action: 'group.mentor_allocated', entityType: 'group', entityId: group.id, metadata: { mentor_id }, ipAddress: req.ip });
 
     res.json({ message: 'Mentor allocated successfully', group });

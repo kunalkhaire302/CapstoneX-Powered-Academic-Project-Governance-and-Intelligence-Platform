@@ -1,17 +1,28 @@
 name: Deploy Pipeline
 
 on:
-  push:
+  workflow_run:
+    workflows: ['CapstoneX CI Pipeline']
+    types: [completed]
     branches: [main]
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
 
 jobs:
   deploy-frontend:
+    needs: [deploy-backend, deploy-ai-service]
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install Vercel CLI
         run: npm i -g vercel@latest
       - name: Deploy to Vercel
@@ -22,37 +33,31 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
   deploy-backend:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy to Render
-        run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}"
-      - name: Smoke test
-        run: |
-          sleep 30
-          curl --fail ${{ secrets.BACKEND_URL }}/api/health || exit 1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Deploy and verify the tested revision
+        run: bash ops/deploy-render.sh
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+          HEALTH_URL: ${{ secrets.BACKEND_URL }}/api/ready
 
   deploy-ai-service:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy to Render
-        run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_AI }}"
-      - name: Smoke test
-        run: |
-          sleep 30
-          curl --fail ${{ secrets.AI_SERVICE_URL }}/api/ai/health || exit 1
-
-  notify:
-    runs-on: ubuntu-latest
-    needs: [deploy-frontend, deploy-backend, deploy-ai-service]
-    if: always()
-    steps:
-      - name: Notify on success
-        if: needs.deploy-frontend.result == 'success' && needs.deploy-backend.result == 'success'
-        run: echo "✅ All deployments successful"
-      - name: Notify on failure
-        if: contains(needs.*.result, 'failure')
-        run: echo "❌ Deployment failed — check logs"
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Deploy and verify the tested revision
+        run: bash ops/deploy-render.sh
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_AI }}
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+          HEALTH_URL: ${{ secrets.AI_SERVICE_URL }}/api/ai/health

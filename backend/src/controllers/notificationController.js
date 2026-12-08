@@ -1,6 +1,6 @@
+const { institutionScope } = require('../utils/authorization');
 const { Notification, User } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
-const { Op } = require('sequelize');
 
 const listNotifications = async (req, res, next) => {
   try {
@@ -37,7 +37,7 @@ const markAllAsRead = async (req, res, next) => {
 const broadcast = async (req, res, next) => {
   try {
     const { title, body, type, target_role } = req.body;
-    const where = { is_active: true };
+    const where = { ...institutionScope(req.user), is_active: true };
     if (target_role) where.role = target_role;
     const users = await User.findAll({ where, attributes: ['id'] });
     const notifications = users.map(u => ({

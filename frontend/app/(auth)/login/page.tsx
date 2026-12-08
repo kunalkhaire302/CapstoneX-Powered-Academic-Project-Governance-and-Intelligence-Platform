@@ -161,7 +161,7 @@ export default function LoginPage() {
             <div className="mb-7">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-700">Welcome back</p>
               <h2 className="mt-3 font-display text-4xl tracking-tight text-[#172331]">Enter your workspace.</h2>
-              <p className="mt-3 max-w-md text-sm leading-6 text-slate-600">Use your CapstoneX account, or use a safe demo workspace to explore the platform.</p>
+              <p className="mt-3 max-w-md text-sm leading-6 text-slate-600">Sign in with your CapstoneX account.</p>
             </div>
 
             <AnimatePresence mode="wait">
@@ -196,7 +196,7 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-6">
+            {process.env.NEXT_PUBLIC_ENABLE_DEMO === 'true' && <div className="mt-6">
               <div className="flex items-center gap-3"><div className="h-px flex-1 bg-slate-200" /><span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Explore the demo</span><div className="h-px flex-1 bg-slate-200" /></div>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 {demos.map((demo, index) => {
@@ -215,7 +215,7 @@ export default function LoginPage() {
                 })}
               </div>
               <p className="mt-3 text-center text-xs text-slate-500">Demo access signs in immediately — no extra password step.</p>
-            </div>
+            </div>}
 
             <p className="mt-8 text-center text-sm text-slate-600">New to CapstoneX? <Link href="/register" className="font-semibold text-brand-700 hover:text-brand-800">Create your account</Link></p>
           </motion.div>

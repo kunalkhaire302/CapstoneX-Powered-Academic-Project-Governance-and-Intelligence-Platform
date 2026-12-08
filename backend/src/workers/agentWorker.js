@@ -31,6 +31,7 @@ async function main() {
   await sequelize.authenticate();
   while (!stopping) {
     try {
+      await require('../services/topicAnalysis').processTopic();
       await recoverInterruptedRuns();
       const runs = await AgentRun.findAll({ where: { status: 'queued' }, attributes: ['id'], order: [['created_at', 'ASC']], limit: 1 });
       if (runs.length) await executeRun(runs[0].id);

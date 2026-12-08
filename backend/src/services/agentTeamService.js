@@ -1,3 +1,4 @@
+const { institutionScope } = require('../utils/authorization');
 const axios = require('axios');
 const { Op } = require('sequelize');
 const {
@@ -48,7 +49,7 @@ async function assertAIServiceReady() {
 }
 
 async function assertGroupAccess(user, groupId, { reviewer = false } = {}) {
-  const group = await Group.findByPk(groupId);
+  const group = await Group.findOne({ where: { id: groupId, ...institutionScope(user) } });
   if (!group) {
     const error = new Error('Project group not found.');
     error.statusCode = 404;

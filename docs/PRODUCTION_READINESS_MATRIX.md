@@ -1,6 +1,8 @@
 # Production Readiness Matrix
 
-Verified against the repository on 2026-09-28. “Blocked” means a release gate lacks evidence or has an open high-risk issue.
+For the December governance branches, use the [8 December release gates](GOVERNANCE_RELEASE.md).
+
+This baseline was verified against the repository on 2026-09-28. “Blocked” means a release gate lacks evidence or has an open high-risk issue.
 
 | Domain | Status | Evidence | Fix applied | Remaining risk |
 |---|---|---|---|---|

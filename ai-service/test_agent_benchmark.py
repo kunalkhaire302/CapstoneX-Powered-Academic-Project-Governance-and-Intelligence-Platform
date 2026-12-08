@@ -22,12 +22,13 @@ def test_all_specialists_degrade_without_fabricating_approval(monkeypatch, conte
     )
     result = asyncio.run(service.execute_agent_team(request))
     assert result.requires_human_approval
+    assert result.confidence is None and result.quality.score is None
     assert not result.quality.passed
     assert {task.agent for task in result.tasks} == set(service.AGENTS)
     for task in result.tasks:
         assert task.requires_human_review
         assert task.model_source == "deterministic_fallback"
-        assert task.confidence < service.QUALITY_THRESHOLD
+        assert task.confidence is None
         known = {evidence.id for evidence in task.evidence}
         assert all(set(finding.evidence_ids) <= known for finding in task.findings)
     research = next(task for task in result.tasks if task.agent == "research_agent")

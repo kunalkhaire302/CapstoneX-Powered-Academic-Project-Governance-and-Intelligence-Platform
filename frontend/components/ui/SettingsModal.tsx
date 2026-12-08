@@ -30,10 +30,7 @@ export default function SettingsModal({ isOpen, onClose, profile, onSaveProfile 
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (activeTab === 'security') {
-      setError('Password changes are not available from this workspace yet. Use the password recovery flow instead.');
-      return;
-    }
+    if (activeTab === 'security') return;
     setError('');
     setLoading(true);
     
@@ -90,10 +87,7 @@ export default function SettingsModal({ isOpen, onClose, profile, onSaveProfile 
                   <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand to-brand-600 flex items-center justify-center text-white text-2xl font-bold shadow-inner-glow">
                     {formData.name.charAt(0).toUpperCase()}
                   </div>
-                  <div>
-                    <Button variant="secondary" size="sm" type="button" disabled title="Avatar uploads are not implemented by the API">Avatar uploads unavailable</Button>
-                    <p className="text-xs text-slate mt-2">This workspace does not yet support avatar uploads.</p>
-                  </div>
+
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -114,8 +108,8 @@ export default function SettingsModal({ isOpen, onClose, profile, onSaveProfile 
                 <Input label="Role / Department" value={formData.role} disabled />
                 
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-thunder">Bio</label>
-                  <textarea 
+                  <label htmlFor="account-bio" className="block text-sm font-medium text-thunder">Bio</label>
+                  <textarea id="account-bio" maxLength={2000}
                     className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand/15 focus:border-brand focus:outline-none transition-all resize-none"
                     rows={3}
                     placeholder="Write a short bio about yourself..."
@@ -128,20 +122,14 @@ export default function SettingsModal({ isOpen, onClose, profile, onSaveProfile 
 
             {activeTab === 'security' && (
               <div className="space-y-5 animate-fade-in">
-                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Password changes are unavailable here. Use password recovery to set a new password.</p>
-                <Input label="Current Password" type="password" placeholder="••••••••" disabled />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input label="New Password" type="password" placeholder="••••••••" disabled />
-                  <Input label="Confirm New Password" type="password" placeholder="••••••••" disabled />
-                </div>
-                <p className="text-xs text-slate">Password must be at least 8 characters long and contain a mix of letters, numbers, and symbols.</p>
+                <a href="/forgot-password" className="font-medium text-brand underline">Request a password reset</a>
               </div>
             )}
 
             {/* Actions */}
             <div className="pt-4 mt-6 border-t border-gray-100 flex justify-end gap-3">
               <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
-              <Button type="submit" loading={loading} disabled={activeTab === 'security'}>{activeTab === 'security' ? 'Use password recovery' : 'Save Changes'}</Button>
+              {activeTab==='profile'&&<Button type="submit" loading={loading}>Save Changes</Button>}
             </div>
           </form>
         </div>

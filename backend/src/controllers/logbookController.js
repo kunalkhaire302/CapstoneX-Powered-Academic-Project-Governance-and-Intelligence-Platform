@@ -1,4 +1,5 @@
-const { Logbook, LogbookFeedback, User, Group, GroupMember } = require('../models');
+const { institutionScope } = require('../utils/authorization');
+const { sequelize, Logbook, LogbookFeedback, User, Group, GroupMember } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { createAuditLog } = require('../utils/auditLog');
 const { uploadToCloudinary } = require('../utils/cloudinary');
@@ -9,7 +10,8 @@ const createLogbook = async (req, res, next) => {
     const { group_id, week_number, title, content, file_url } = req.body;
 
     // RBAC: Check if student belongs to the group
-    const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, status: 'accepted' } });
+    const isMember = await GroupMember.findOne({ where: { group_id, student_id: req.user.id, status: 'accepted' },
+      include: [{model:Group,where:institutionScope(req.user),attributes:[]}] });
     if (!isMember) {
       return res.status(403).json({ error: 'Access denied: You are not a member of this group.' });
     }
@@ -28,29 +30,31 @@ const createLogbook = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-const submitLogbook = async (req, res, next) => {
-  try {
-    const logbook = await Logbook.findByPk(req.params.id);
-    if (!logbook) return res.status(404).json({ error: 'Logbook not found.' });
-    if (logbook.student_id !== req.user.id) return res.status(403).json({ error: 'Not your logbook.' });
-    if (logbook.status !== 'draft' && logbook.status !== 'revision_requested') {
-      return res.status(409).json({ error: 'Only draft or revision-requested logbooks can be submitted.' });
-    }
-    
-    // Deadline validation: check if submitted after Friday 11:59 PM of the current week
-    const now = new Date();
-    const dayOfWeek = now.getDay(); // 0 is Sunday, 5 is Friday, 6 is Saturday
-    let status = 'on_time';
-    
-    // If it is Saturday (6) or Sunday (0), it is considered late for that week's sprint.
-    if (dayOfWeek === 6 || dayOfWeek === 0) {
-      status = 'late';
-    }
+async function changeDraft(req, action) {
+  return sequelize.transaction(async transaction=>{
+    const entry=await Logbook.findOne({where:{id:req.params.id,student_id:req.user.id},transaction});
+    if(!entry)throw Object.assign(new Error('Logbook not found.'),{statusCode:404});
+    const group=await Group.findOne({where:{id:entry.group_id,...institutionScope(req.user)},transaction,lock:transaction.LOCK.UPDATE});
+    if(!group)throw Object.assign(new Error('Group not found.'),{statusCode:404});
+    await entry.reload({transaction,lock:transaction.LOCK.UPDATE});
+    if(!['draft','revision_requested'].includes(entry.status))throw Object.assign(new Error('Logbook is no longer a draft.'),{statusCode:409});
+    return action(entry,transaction);
+  });
+}
 
-    await logbook.update({ status, submitted_at: now });
-    await createAuditLog({ userId: req.user.id, action: `logbook.submitted_${status}`, entityType: 'logbook', entityId: logbook.id, ipAddress: req.ip });
-    res.json({ message: `Logbook submitted (${status}).`, logbook });
-  } catch (error) { next(error); }
+const submitLogbook = async (req,res,next) => {
+  try {
+    const logbook=await changeDraft(req,async(entry,transaction)=>{
+      const [deadlines]=await sequelize.query('SELECT due_at FROM logbook_deadlines WHERE group_id=:group AND week_number=:week',
+        {replacements:{group:entry.group_id,week:entry.week_number},transaction});
+      const now=new Date();
+      const status=deadlines.length?(now>deadlines[0].due_at?'late':'on_time'):'submitted';
+      await entry.update({status,submitted_at:now},{transaction});
+      await createAuditLog({transaction,userId:req.user.id,action:'logbook.submitted_'+status,entityType:'logbook',entityId:entry.id});
+      return entry;
+    });
+    res.json({message:'Logbook submitted ('+logbook.status+').',logbook});
+  } catch(error){next(error);}
 };
 
 const listLogbooks = async (req, res, next) => {
@@ -72,7 +76,7 @@ const listLogbooks = async (req, res, next) => {
       where,
       include: [
         { model: User, as: 'student', attributes: ['id', 'name', 'email'] },
-        { model: Group, attributes: ['id', 'name'] },
+        { model: Group, where: institutionScope(req.user), attributes: ['id', 'name'] },
         { model: LogbookFeedback, as: 'feedback', include: [{ model: User, as: 'mentor', attributes: ['id', 'name'] }] },
       ],
       order: [['week_number', 'DESC'], ['created_at', 'DESC']],
@@ -84,40 +88,30 @@ const listLogbooks = async (req, res, next) => {
 
 const updateLogbook = async (req, res, next) => {
   try {
-    const logbook = await Logbook.findByPk(req.params.id);
-    if (!logbook) return res.status(404).json({ error: 'Logbook not found.' });
-
-    // RBAC Check
-    if (logbook.student_id !== req.user.id) {
-      return res.status(403).json({ error: 'Access denied: Not your logbook.' });
-    }
-    if (logbook.status !== 'draft' && logbook.status !== 'revision_requested') {
-      return res.status(409).json({ error: 'Submitted or graded logbooks cannot be edited.' });
-    }
-
-    const { title, content, file_url } = req.body;
-    await logbook.update({ ...(title && { title }), ...(content && { content }), ...(file_url !== undefined && { file_url }) });
+    const {title,content,file_url}=req.body;
+    const logbook=await changeDraft(req,(entry,transaction)=>entry.update({
+      ...(title && {title}), ...(content && {content}), ...(file_url!==undefined && {file_url}),
+    },{transaction}));
     res.json({ message: 'Logbook updated.', logbook });
   } catch (error) { next(error); }
 };
 
 const addFeedback = async (req, res, next) => {
   try {
-    const logbook = await Logbook.findByPk(req.params.id);
-    if (!logbook) return res.status(404).json({ error: 'Logbook not found.' });
-
-    // RBAC Check: Ensure mentor is assigned to the group
-    const group = await Group.findByPk(logbook.group_id);
-    if (!group || group.mentor_id !== req.user.id) {
-      return res.status(403).json({ error: 'Access denied: You are not the mentor for this group.' });
-    }
-
-    const { comment, status } = req.body;
-    const feedback = await LogbookFeedback.create({
-      logbook_id: logbook.id, mentor_id: req.user.id, comment, status,
+    const feedback = await sequelize.transaction(async transaction => {
+      const logbook = await Logbook.findByPk(req.params.id,{transaction});
+      if (!logbook) throw Object.assign(new Error('Logbook not found.'),{statusCode:404});
+      const group = await Group.findOne({where:{id:logbook.group_id,mentor_id:req.user.id,...institutionScope(req.user)},
+        transaction,lock:transaction.LOCK.UPDATE});
+      if (!group) throw Object.assign(new Error('Current mentor assignment required.'),{statusCode:403});
+      await logbook.reload({transaction,lock:transaction.LOCK.UPDATE});
+      if (!['on_time','late','submitted'].includes(logbook.status)) throw Object.assign(new Error('Logbook is not awaiting review.'),{statusCode:409});
+      const {comment,status}=req.body;
+      const entry=await LogbookFeedback.create({logbook_id:logbook.id,mentor_id:req.user.id,comment,status},{transaction});
+      await logbook.update({status:status==='revision_requested'?'revision_requested':'graded'},{transaction});
+      await createAuditLog({transaction,userId:req.user.id,action:'logbook.feedback',entityType:'logbook',entityId:logbook.id});
+      return entry;
     });
-    await logbook.update({ status: status === 'revision_requested' ? 'revision_requested' : 'graded' });
-    await createAuditLog({ userId: req.user.id, action: 'logbook.feedback', entityType: 'logbook', entityId: logbook.id, ipAddress: req.ip });
     res.status(201).json({ message: 'Feedback added.', feedback });
   } catch (error) { next(error); }
 };

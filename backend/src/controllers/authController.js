@@ -14,7 +14,7 @@ const logger = require('../utils/logger');
  */
 const register = async (req, res, next) => {
   try {
-    const { name, email, password, role, department, institution_id, firebase_uid } = req.body;
+    const { name, email, password, role, department } = req.body;
 
     // Check if user already exists
     const existing = await User.findOne({ where: { email } });
@@ -28,6 +28,7 @@ const register = async (req, res, next) => {
       passwordHash = await bcrypt.hash(password, 12);
     }
 
+    if (req.user?.role === 'admin' && !req.user.institution_id) return res.status(403).json({error:'Institution assignment required.'});
     const isPrivilegedRegistration = req.user?.role === 'admin' && ['mentor', 'admin'].includes(role);
     const user = await User.create({
       name,
@@ -35,8 +36,7 @@ const register = async (req, res, next) => {
       password_hash: passwordHash,
       role: isPrivilegedRegistration ? role : 'student',
       department,
-      institution_id,
-      firebase_uid,
+      institution_id: req.user?.institution_id || null,
     });
 
     // Creating a privileged account must not replace the administrator's session.
@@ -102,8 +102,14 @@ const login = async (req, res, next) => {
       const firebaseAuth = getFirebaseAuth();
       if (firebaseAuth) {
         try {
-          const decoded = await firebaseAuth.verifyIdToken(firebase_token);
+          const decoded = await firebaseAuth.verifyIdToken(firebase_token, true);
+          if (!decoded.email || !decoded.email_verified) return res.status(401).json({ error: 'Verify your sign-in email.' });
           user = await User.findOne({ where: { email: decoded.email } });
+          if (user && (user.firebase_uid && user.firebase_uid !== decoded.uid ||
+              user.sessions_revoked_at && decoded.auth_time * 1000 <= user.sessions_revoked_at.getTime())) {
+            return res.status(401).json({ error: 'Sign in again.' });
+          }
+          if (user && !user.firebase_uid && user.is_active) await user.update({ firebase_uid: decoded.uid });
           if (!user) {
             // Auto-register Firebase users
             user = await User.create({
@@ -196,7 +202,7 @@ const refreshToken = async (req, res, next) => {
 
     const decoded = verifyRefreshToken(token);
     const user = await User.findByPk(decoded.id);
-    if (!user || !user.is_active) {
+    if (!user || !user.is_active || (decoded.sv ?? 0) !== user.session_version) {
       return res.status(401).json({ error: 'Invalid refresh token.' });
     }
 
@@ -304,7 +310,7 @@ const resetPassword = async (req, res, next) => {
       }
 
       const passwordHash = await bcrypt.hash(newPassword, 12);
-      await user.update({ password_hash: passwordHash }, { transaction });
+      await user.update({ password_hash: passwordHash, session_version: user.session_version + 1, sessions_revoked_at: new Date() }, { transaction });
       await PasswordResetToken.update(
         { used: true },
         { where: { user_id: user.id, used: false }, transaction },
@@ -346,7 +352,12 @@ const getProfile = async (req, res, next) => {
 /**
  * Logout — clears refresh token cookie.
  */
-const logout = async (req, res) => {
+const logout = async (req, res, next) => {
+  try {
+    await User.update({
+      session_version: sequelize.literal('session_version + 1'), sessions_revoked_at: new Date(),
+    }, { where: { id: req.user.id } });
+  } catch (error) { return next(error); }
   res.clearCookie('refreshToken', {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',

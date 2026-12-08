@@ -1,0 +1,13 @@
+groups:
+  - name: capstonex
+    rules:
+      - alert: CapstoneXUnavailable
+        expr: up{job="capstonex"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "CapstoneX metrics are unreachable"}
+      - alert: CapstoneXServerErrors
+        expr: sum(rate(capstonex_http_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(capstonex_http_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "More than two percent of API responses are server errors"}

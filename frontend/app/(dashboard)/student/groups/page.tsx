@@ -1,6 +1,7 @@
 'use client';
 
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import Link from 'next/link';
 import Card from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -171,7 +172,15 @@ export default function StudentGroupsPage() {
                   </div>
                 </div>
                 
-                <div className="flex-shrink-0">
+                <div className="grid justify-items-start gap-2">
+                  {group.status==='forming' && group.members?.some((m:any)=>m.student_id===user?.id&&m.status==='accepted'&&m.role_in_group==='leader') &&
+                    <><Button disabled={submitting||group.members.filter((m:any)=>m.status==='accepted').length<group.min_members} onClick={async()=>{
+                      setSubmitting(true);
+                      try{await api.post('/groups/'+group.id+'/lock');await fetchGroups();toast.success('Team finalized. You can submit proposals.');}
+                      catch(err:any){toast.error(err.response?.data?.error||'Could not finalize the team.');}
+                      finally{setSubmitting(false);}
+                    }}>Finalize team</Button><p className="max-w-56 text-sm">Finalizing closes membership and opens proposal submission. Minimum accepted members: {group.min_members}.</p></>}
+                  {group.status==='pending_approval'&&<Link href="/student/topics" className="underline">Submit proposals</Link>}
                   <StatusBadge status={group.status} />
                 </div>
               </div>

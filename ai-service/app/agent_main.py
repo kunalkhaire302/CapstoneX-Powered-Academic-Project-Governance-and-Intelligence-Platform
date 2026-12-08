@@ -19,12 +19,16 @@ logging.basicConfig(
 
 app = FastAPI(title="CapstoneX Agent Runtime", version="1.0.0")
 
+from app.core.tracing import trace_request
+app.middleware("http")(trace_request)
+
 
 @app.get("/api/ai/health")
 async def health() -> dict:
     return {
         "status": "healthy",
         "service": "capstonex-agent-runtime",
+        "revision": os.getenv("RENDER_GIT_COMMIT"),
         "mode": os.getenv("LLM_PROVIDER", "fallback"),
     }
 

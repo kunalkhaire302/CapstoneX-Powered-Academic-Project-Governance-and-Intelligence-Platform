@@ -27,17 +27,23 @@ const User = sequelize.define('users', {
   roll_no: { type: DataTypes.STRING(100) },
   branch: { type: DataTypes.STRING(255) },
   avatar_url: { type: DataTypes.STRING(500) },
+  bio: { type: DataTypes.TEXT },
   firebase_uid: { type: DataTypes.STRING(255), unique: true },
   department: { type: DataTypes.STRING(255) },
   skills: { type: DataTypes.JSONB, defaultValue: [] },
   interests: { type: DataTypes.JSONB, defaultValue: [] },
   is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+  mentor_capacity: { type: DataTypes.INTEGER },
+  sessions_revoked_at: { type: DataTypes.DATE },
+  session_version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   last_login_at: { type: DataTypes.DATE },
 });
 
 const Group = sequelize.define('groups', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   name: { type: DataTypes.STRING(255), allowNull: false },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
+  cohort_id: { type: DataTypes.UUID },
   join_code: { type: DataTypes.STRING(10), unique: true },
   topic_id: { type: DataTypes.UUID },
   mentor_id: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
@@ -48,6 +54,7 @@ const Group = sequelize.define('groups', {
     defaultValue: 'forming',
   },
   max_members: { type: DataTypes.INTEGER, defaultValue: 4 },
+  min_members: { type: DataTypes.INTEGER, allowNull:false, defaultValue:2 },
 });
 
 const GroupMember = sequelize.define('group_members', {
@@ -72,6 +79,11 @@ const Topic = sequelize.define('topics', {
   domain_tags: { type: DataTypes.JSONB, defaultValue: [] },
   technology_tags: { type: DataTypes.JSONB, defaultValue: [] },
   file_url: { type: DataTypes.STRING(500) },
+  analysis_state: { type: DataTypes.STRING(20) },
+  analysis_attempt: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  analysis_due: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+  analysis_claim: { type: DataTypes.UUID },
+  analysis_evidence: { type: DataTypes.JSONB },
   ai_scores: { type: DataTypes.JSONB, defaultValue: {} },
   ai_suggestions: { type: DataTypes.JSONB, defaultValue: {} },
   status: {
@@ -119,6 +131,9 @@ const Evaluation = sequelize.define('evaluations', {
     type: DataTypes.ENUM('mid_term', 'final', 'viva', 'presentation', 'report'),
     allowNull: false,
   },
+  published_at: { type: DataTypes.DATE },
+  published_by: { type: DataTypes.UUID },
+  rubric_id: { type: DataTypes.UUID },
   rubric_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
   total_score: { type: DataTypes.FLOAT },
   max_score: { type: DataTypes.FLOAT, defaultValue: 100 },

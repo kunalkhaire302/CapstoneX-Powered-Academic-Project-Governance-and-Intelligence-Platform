@@ -1,3 +1,4 @@
+const { institutionScope } = require('../utils/authorization');
 const axios = require('axios');
 const { AiReport, RiskScore, Group } = require('../models');
 const { Op } = require('sequelize');
@@ -23,7 +24,6 @@ const getRecommendations = async (req, res, next) => {
     await AiReport.create({
       student_id: req.user.id, model_name: 'recommendation_engine',
       report_type: 'recommendation', result_json: response.data,
-      confidence: response.data.recommendations?.[0]?.match_score || 0,
     });
     res.json(response.data);
   } catch (error) {
@@ -36,13 +36,17 @@ const getRecommendations = async (req, res, next) => {
 const getRiskScore = async (req, res, next) => {
   try {
     const { group_id, features } = req.body;
+    const scope = institutionScope(req.user);
+    if (req.user.role === 'mentor') scope.mentor_id = req.user.id;
+    if (!await Group.findOne({ where: { id: group_id, ...scope } })) return res.status(404).json({ error: 'Group not found.' });
     const response = await axios.post(`${AI_SERVICE_URL}/api/ai/risk-score`, {
       group_id, features,
     }, { timeout: 10000, ...getAiHeaders() });
 
+    if (!Number.isFinite(response.data.probability) || !['low','medium','high'].includes(response.data.risk_label)) return res.status(502).json({ error: 'Invalid risk response.' });
     await RiskScore.create({
-      group_id, score: response.data.probability || 0,
-      label: response.data.risk_label || 'low',
+      group_id, score: response.data.probability,
+      label: response.data.risk_label,
       features_json: features,
     });
     res.json(response.data);
@@ -184,7 +188,7 @@ const listRiskScores = async (req, res, next) => {
       where.group_id = { [Op.in]: groups.map(group => group.id) };
     }
     const scores = await RiskScore.findAll({
-      where,
+      where, include: [{ model: Group, where: institutionScope(req.user), attributes: [] }],
       order: [['predicted_at', 'DESC']],
       limit: parseInt(req.query.limit, 10) || 50,
     });
@@ -192,7 +196,7 @@ const listRiskScores = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-const checkDetailedHealth = async (req, res, next) => {
+const checkDetailedHealth = async (req, res) => {
   try {
     const response = await axios.get(`${AI_SERVICE_URL}/api/ai/health/detailed`, {
       headers: { 'x-internal-token': process.env.AI_INTERNAL_SECRET }

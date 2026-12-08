@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const morgan = require('morgan');
+const { requestTrace, metrics } = require('./middleware/telemetry');
 const cookieParser = require('cookie-parser');
 const compression = require('compression');
 const { sequelize } = require('./models');
@@ -45,16 +45,12 @@ if (missingSecrets.length > 0) {
   process.exit(1);
 }
 
-const { v4: uuidv4 } = require('uuid');
-const addRequestId = (req, res, next) => {
-  req.id = uuidv4();
-  next();
-};
-
 // ──────────────────────────────────────────
 // Security, Parsing, and Performance Middleware
 // ──────────────────────────────────────────
-app.use(addRequestId);
+app.use(requestTrace);
+app.get('/metrics',metrics);
+app.use('/api', (req, res, next) => { res.set({ 'X-Request-Id': req.id, 'Cache-Control': 'private, no-store' }); next(); });
 app.use(helmet());
 app.use(compression());
 const allowedOrigins = new Set([
@@ -82,11 +78,6 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-morgan.token('id', req => req.id);
-app.use(morgan(':id :method :url :status :res[content-length] - :response-time ms', { 
-  stream: { write: (msg) => logger.info(msg.trim()) } 
-}));
-
 // ──────────────────────────────────────────
 // Rate Limiting
 // ──────────────────────────────────────────
@@ -103,7 +94,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/ready', async (_req, res) => {
   try {
     await sequelize.authenticate();
-    res.json({ status: 'ready', service: 'capstonex-backend' });
+    res.json({ status: 'ready', service: 'capstonex-backend', revision: process.env.RENDER_GIT_COMMIT || null });
   } catch {
     res.status(503).json({ status: 'unavailable', service: 'capstonex-backend' });
   }
@@ -115,6 +106,9 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/assessment', require('./routes/assessmentRoutes'));
+app.use('/api/academic', require('./routes/academicRoutes'));
+app.use('/api/meetings', require('./routes/meetingRoutes'));
 app.use('/api/topics', topicRoutes);
 app.use('/api/logbooks', logbookRoutes);
 app.use('/api/evaluations', evaluationRoutes);
@@ -154,7 +148,10 @@ const startServer = async () => {
       logger.warn('⚠️  DB_SYNC is enabled; use migrations for persistent environments');
     }
     const { resumePendingRuns } = require('./services/agentTeamService');
-    if (process.env.AGENT_WORKER_MODE !== 'external') await resumePendingRuns();
+    if (process.env.AGENT_WORKER_MODE !== 'external') {
+      await resumePendingRuns();
+      require('./services/topicAnalysis').startTopicWorker();
+    }
   } catch (error) {
     logger.error(`PostgreSQL connection failed: ${error.message}`);
     if (process.env.NODE_ENV === 'production') throw error;

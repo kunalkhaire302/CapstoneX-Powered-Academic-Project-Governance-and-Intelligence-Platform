@@ -7,7 +7,7 @@ const AGENT_CATALOG = Object.freeze([
   { key: 'progress_monitor', name: 'Progress Monitor', objective: 'Evaluate milestones, deadlines, dependencies, blockers, and measurable delivery signals.', sequence: 6 },
   { key: 'recommendation_agent', name: 'Recommendation Agent', objective: 'Prioritize practical next actions, technologies, resources, and risk-reduction measures.', sequence: 7 },
   { key: 'communication_agent', name: 'Communication Agent', objective: 'Create clear stakeholder updates, review questions, reminders, and approval-ready messaging.', sequence: 8 },
-  { key: 'quality_auditor', name: 'Quality Auditor', objective: 'Validate evidence, consistency, confidence, rubric coverage, and whether revision is required.', sequence: 9 },
+  { key: 'quality_auditor', name: 'Quality Auditor', objective: 'Check source references, rubric coverage and whether revision is required.', sequence: 9 },
 ]);
 
 const ALLOWED_AGENT_KEYS = new Set(AGENT_CATALOG.map(agent => agent.key));

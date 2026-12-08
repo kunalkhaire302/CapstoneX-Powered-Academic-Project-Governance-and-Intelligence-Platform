@@ -3,6 +3,7 @@ const { createGroup, joinGroup, listGroups, getGroup, updateGroup, inviteMember,
 const { verifyToken } = require('../middleware/auth');
 const { checkRole } = require('../middleware/rbac');
 const { validate } = require('../middleware/validator');
+const Joi = require('joi');
 const schemas = require('../utils/schemas');
 
 router.use(verifyToken);
@@ -11,9 +12,10 @@ router.post('/join', checkRole('student'), validate(schemas.joinGroup), joinGrou
 router.post('/:id/invite', checkRole('student', 'admin'), inviteMember);
 router.post('/invitations/:invite_id/respond', checkRole('student'), respondToInvite);
 router.post('/:id/lock', checkRole('student', 'admin'), lockGroup);
-router.post('/:id/allocate-mentor', checkRole('admin', 'mentor'), allocateMentor);
+router.post('/:id/allocate-mentor', checkRole('admin'), validate(Joi.object({ mentor_id: Joi.string().uuid().required() })), allocateMentor);
 router.get('/', listGroups);
 router.get('/:id', getGroup);
+router.get('/:id/workspace', require('../controllers/workspaceController'));
 router.put('/:id', checkRole('admin', 'mentor'), updateGroup);
 
 module.exports = router;

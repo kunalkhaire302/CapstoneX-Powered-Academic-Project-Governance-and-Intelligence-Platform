@@ -367,7 +367,7 @@ export default function AdminUsersPage() {
 
           <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 text-xs text-amber-700 flex items-center gap-2">
             <Shield className="w-4 h-4 text-amber-500 flex-shrink-0" />
-            <span>Default password if left blank: <code className="font-mono bg-white px-1.5 py-0.5 rounded border border-amber-200 text-amber-900 font-semibold">CapstoneX@2024</code></span>
+            <span>When the password is blank, the user can set one through email recovery.</span>
           </div>
           <div className="flex gap-3 justify-end pt-4">
             <Button variant="secondary" onClick={() => setAddModal(false)}>Cancel</Button>

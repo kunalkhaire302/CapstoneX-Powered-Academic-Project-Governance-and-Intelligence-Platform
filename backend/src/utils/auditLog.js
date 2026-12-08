@@ -11,7 +11,7 @@ const logger = require('./logger');
  * @param {object} options.metadata - Additional metadata
  * @param {string} options.ipAddress - IP address of the request
  */
-const createAuditLog = async ({ userId, action, entityType, entityId, metadata = {}, ipAddress }) => {
+const createAuditLog = async ({ userId, action, entityType, entityId, metadata = {}, ipAddress, transaction }) => {
   try {
     await AuditLog.create({
       user_id: userId,
@@ -20,8 +20,9 @@ const createAuditLog = async ({ userId, action, entityType, entityId, metadata =
       entity_id: entityId,
       metadata_json: metadata,
       ip_address: ipAddress,
-    });
+    }, { transaction });
   } catch (error) {
+    if (transaction) throw error;
     // Don't throw — audit logging should never break the main flow
     logger.error('Failed to create audit log:', error.message);
   }

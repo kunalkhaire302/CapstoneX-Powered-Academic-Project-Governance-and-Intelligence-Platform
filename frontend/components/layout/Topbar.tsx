@@ -127,13 +127,11 @@ export default function Topbar({ title = 'Dashboard', role, onMenuToggle, userPr
             aria-label="Open notifications"
           >
             <Bell className="w-[18px] h-[18px]" strokeWidth={2} />
-            {/* Example active badge */}
-            <span className="absolute top-2 right-2 w-2 h-2 bg-cx-brand rounded-full border-2 border-cx-surface" />
           </button>
         </div>
 
         {/* User Menu */}
-        <div className="relative hidden sm:block">
+        <div className="relative">
           <button 
             onClick={() => setUserMenuOpen(!userMenuOpen)}
             className="flex items-center gap-2 rounded-full border border-transparent hover:bg-cx-bg-subtle p-1 pr-2 transition-all"

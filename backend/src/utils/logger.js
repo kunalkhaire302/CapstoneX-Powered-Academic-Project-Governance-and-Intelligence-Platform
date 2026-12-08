@@ -13,10 +13,7 @@ const logger = winston.createLogger({
   defaultMeta: { service: 'capstonex-backend' },
   transports: [
     new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.colorize(),
-        logFormat
-      ),
+      format: logFormat,
     }),
     new winston.transports.File({
       filename: path.join(__dirname, '../../logs/error.log'),

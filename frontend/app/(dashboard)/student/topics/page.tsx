@@ -159,17 +159,21 @@ export default function StudentTopicsPage() {
                     <h4 className="text-sm font-semibold text-thunder">AI Analysis</h4>
                   </div>
                   
-                  {topic.ai_scores ? (
+                  {Number.isFinite(topic.ai_scores?.overall) ? (
                     <div className="space-y-3.5">
                       <ScoreBar label="Overall Score" score={topic.ai_scores.overall} icon={Star} colorClass="text-thunder text-sm" />
                       <ScoreBar label="Uniqueness" score={topic.ai_scores.uniqueness} icon={Target} colorClass="text-slate" />
                       <ScoreBar label="Impact" score={topic.ai_scores.impact} icon={TrendingUp} colorClass="text-slate" />
                       <ScoreBar label="Feasibility" score={topic.ai_scores.feasibility} icon={CheckCircle} colorClass="text-slate" />
+                      {topic.analysis_evidence?.model_version && <p className="text-xs text-slate">Analysis version {topic.analysis_evidence.model_version}</p>}
+                      {topic.analysis_evidence?.similar_projects?.map((match: { id: string; title: string; reason: string }) => (
+                        <p key={match.id || match.title} className="text-xs text-slate"><strong>{match.title}</strong> {match.reason}</p>
+                      ))}
                     </div>
                   ) : (
                     <div className="flex items-center justify-center p-6 bg-surface rounded-lg border border-dashed border-border">
                       <span className="text-xs text-slate flex items-center gap-2 font-medium">
-                        <Search className="w-4 h-4 animate-pulse text-brand"/> AI Analysis Pending...
+                        <Search className="w-4 h-4 animate-pulse text-brand"/> {topic.analysis_state === 'failed' ? 'Analysis unavailable. Your proposal is ready for human review.' : topic.analysis_state ? 'Awaiting analysis' : 'No analysis available'}
                       </span>
                     </div>
                   )}
@@ -201,15 +205,15 @@ export default function StudentTopicsPage() {
                     Topic Option {i + 1}
                   </h4>
                   <Input 
-                    label="Project Title" 
+                    label="Project Title" id={'proposal-title-'+i}
                     placeholder="Enter project title" 
                     value={topicsForm[i].title}
                     onChange={e => updateForm(i, 'title', e.target.value)}
                     required={i === 0}
                   />
                   <div className="space-y-1.5">
-                    <label className="block text-sm font-semibold text-thunder">Abstract / Description</label>
-                    <textarea 
+                    <label htmlFor={'proposal-description-'+i} className="block text-sm font-semibold text-thunder">Abstract / Description</label>
+                    <textarea id={'proposal-description-'+i}
                       className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg h-32 focus:ring-2 focus:ring-brand/20 focus:border-brand outline-none resize-none transition-all" 
                       placeholder="Describe your project in 100-200 words..." 
                       value={topicsForm[i].description}
@@ -218,14 +222,14 @@ export default function StudentTopicsPage() {
                     />
                   </div>
                   <Input 
-                    label="Domain Tags" 
+                    label="Domain Tags" id={'proposal-domain-'+i}
                     placeholder="e.g., AI/ML, Web, IoT" 
                     value={topicsForm[i].domains}
                     onChange={e => updateForm(i, 'domains', e.target.value)}
                     required={i === 0}
                   />
                   <Input 
-                    label="Technology Tags" 
+                    label="Technology Tags" id={'proposal-tech-'+i}
                     placeholder="e.g., Python, React" 
                     value={topicsForm[i].techStack}
                     onChange={e => updateForm(i, 'techStack', e.target.value)}
@@ -241,7 +245,7 @@ export default function StudentTopicsPage() {
                 <Button type="submit" size="lg" disabled={submitting} className={`shadow-glow ${submitting ? 'opacity-80' : ''}`}>
                   {submitting ? (
                     <span className="flex items-center gap-2">
-                      <Search className="w-4 h-4 animate-spin" /> Analyzing with AI...
+                      <Search className="w-4 h-4 animate-spin" /> Submitting proposals…
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">
