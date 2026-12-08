@@ -1,12 +1,10 @@
 /**
- * Recommendation Routes
- * REST API routes for problem statement analysis and AI recommendations.
- *
- * All routes require authentication (verifyToken).
- * Student role is required for most endpoints.
+ * Recommendation & Project Advisor Routes
  */
 const router = require('express').Router();
 const {
+  getAdvisorContext,
+  discoverProjectIdeas,
   analyzeProblem,
   getProblemSimilar,
   getRecommendation,
@@ -14,27 +12,27 @@ const {
   rescoreProblem,
   getStudentRecommendations,
   saveDraft,
+  deleteDraft,
+  convertToProposal,
 } = require('../controllers/recommendationController');
 const { verifyToken } = require('../middleware/auth');
 const { checkRole } = require('../middleware/rbac');
 
-// All routes require authentication
 router.use(verifyToken);
 
-// ──────────────────────────────────────────
-// Problem Statement Analysis
-// ──────────────────────────────────────────
+router.get('/student/advisor-context', checkRole('student'), getAdvisorContext);
+router.post('/student/advisor/discover', checkRole('student'), discoverProjectIdeas);
+router.get('/student/recommendations', checkRole('student'), getStudentRecommendations);
+
 router.post('/recommend', checkRole('student'), analyzeProblem);
 router.post('/problem/analyze', checkRole('student'), analyzeProblem);
 router.post('/problem/rescore', checkRole('student'), rescoreProblem);
 router.post('/problem/improve', checkRole('student'), improveProblem);
 router.post('/problem/draft', checkRole('student'), saveDraft);
+router.delete('/problem/draft/:id', checkRole('student'), deleteDraft);
+router.post('/problem/:id/convert-proposal', checkRole('student'), convertToProposal);
 
-// ──────────────────────────────────────────
-// Recommendation Retrieval
-// ──────────────────────────────────────────
 router.get('/problem/similar/:id', checkRole('student', 'mentor'), getProblemSimilar);
 router.get('/recommendation/:id', checkRole('student', 'mentor'), getRecommendation);
-router.get('/student/recommendations', checkRole('student'), getStudentRecommendations);
 
 module.exports = router;

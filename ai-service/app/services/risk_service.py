@@ -125,6 +125,11 @@ def _ml_predict(group_id: str, features: np.ndarray, raw_features: Dict) -> dict
 
         risk_label = RISK_LABELS.get(int(prediction), "medium")
         probability = float(max(probabilities))
+        # Monotonic adverse risk index (0..1, always higher = higher risk of adverse outcome)
+        p_low = float(probabilities[0]) if len(probabilities) > 0 else 0.0
+        p_med = float(probabilities[1]) if len(probabilities) > 1 else 0.0
+        p_high = float(probabilities[2]) if len(probabilities) > 2 else 0.0
+        adverse_risk_score = round(min(1.0, max(0.0, (p_med * 0.5) + (p_high * 1.0))), 4)
 
         # SHAP explanations
         shap_explanation = _get_shap_explanation(features) if risk_explainer else None
@@ -135,11 +140,14 @@ def _ml_predict(group_id: str, features: np.ndarray, raw_features: Dict) -> dict
         return {
             "group_id": group_id,
             "risk_label": risk_label,
-            "probability": round(probability, 4),
+            "risk_score": adverse_risk_score,
+            "probability": round(adverse_risk_score if risk_label == "high" else probability, 4),
+            "class_confidence": round(probability, 4),
+            "score_semantics": "adverse_outcome_probability (experimental ML decision support)",
             "probabilities": {
-                "low": round(float(probabilities[0]), 4) if len(probabilities) > 0 else 0,
-                "medium": round(float(probabilities[1]), 4) if len(probabilities) > 1 else 0,
-                "high": round(float(probabilities[2]), 4) if len(probabilities) > 2 else 0,
+                "low": round(p_low, 4),
+                "medium": round(p_med, 4),
+                "high": round(p_high, 4),
             },
             "description": RISK_DESCRIPTIONS.get(risk_label, ""),
             "risk_drivers": risk_drivers,
@@ -179,19 +187,23 @@ def _heuristic_predict(group_id: str, features: np.ndarray, raw_features: Dict) 
 
     risk_score = min(100, max(0, risk_score))
 
+    adverse_risk_score = round(min(1.0, max(0.0, risk_score / 100.0)), 4)
+
     if risk_score < 35:
-        risk_label, probability = "low", max(0.2, 1 - risk_score / 100)
+        risk_label = "low"
     elif risk_score < 65:
-        risk_label, probability = "medium", 0.4 + risk_score / 200
+        risk_label = "medium"
     else:
-        risk_label, probability = "high", min(0.95, risk_score / 100)
+        risk_label = "high"
 
     risk_drivers = _identify_risk_drivers(raw_features)
 
     return {
         "group_id": group_id,
         "risk_label": risk_label,
-        "probability": round(probability, 4),
+        "risk_score": adverse_risk_score,
+        "probability": adverse_risk_score,
+        "score_semantics": "weighted_indicator_risk_index (0=minimal indicators, 1=severe risk indicators)",
         "probabilities": {
             "low": round(1 - risk_score / 100, 4),
             "medium": round(0.3, 4),

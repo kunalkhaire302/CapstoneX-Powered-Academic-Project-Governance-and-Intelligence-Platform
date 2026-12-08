@@ -158,9 +158,13 @@ const Notification = sequelize.define('notifications', {
 const AuditLog = sequelize.define('audit_logs', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   user_id: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
   action: { type: DataTypes.STRING(100), allowNull: false },
   entity_type: { type: DataTypes.STRING(100) },
   entity_id: { type: DataTypes.UUID },
+  outcome: { type: DataTypes.STRING(30), defaultValue: 'success' },
+  category: { type: DataTypes.STRING(40), defaultValue: 'admin_action' },
+  request_id: { type: DataTypes.STRING(100) },
   metadata_json: { type: DataTypes.JSONB, defaultValue: {} },
   ip_address: { type: DataTypes.STRING(45) },
 });
@@ -187,6 +191,13 @@ const RiskScore = sequelize.define('risk_scores', {
     type: DataTypes.ENUM('low', 'medium', 'high'),
     allowNull: false,
   },
+  assessment_method: { type: DataTypes.STRING(40), defaultValue: 'deterministic_indicators' },
+  score_semantics: { type: DataTypes.STRING(80), defaultValue: 'adverse_outcome_probability' },
+  model_version: { type: DataTypes.STRING(60) },
+  context_version: { type: DataTypes.STRING(64) },
+  summary: { type: DataTypes.TEXT },
+  contributing_factors_json: { type: DataTypes.JSONB, defaultValue: [] },
+  missing_information_json: { type: DataTypes.JSONB, defaultValue: [] },
   features_json: { type: DataTypes.JSONB, defaultValue: {} },
   predicted_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
 });
@@ -279,6 +290,7 @@ const RecommendationHistory = sequelize.define('recommendation_history', {
     allowNull: false,
   },
   scores_snapshot: { type: DataTypes.JSONB, defaultValue: {} },
+  payload_snapshot: { type: DataTypes.JSONB, defaultValue: {} },
 });
 
 // ──────────────────────────────────────────
@@ -748,6 +760,50 @@ AIConversation.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 ProjectIntelligenceMemory.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 AIProactiveAlert.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 
+const TeamFormationDraft = sequelize.define('team_formation_drafts', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  institution_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'institutions', key: 'id' } },
+  created_by: { type: DataTypes.UUID, allowNull: false, references: { model: 'users', key: 'id' } },
+  title: { type: DataTypes.STRING(255), allowNull: false },
+  academic_term_id: { type: DataTypes.UUID },
+  status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'draft' },
+  algorithm: { type: DataTypes.STRING(80), allowNull: false, defaultValue: 'deterministic_skill_balance' },
+  policy_snapshot_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  config_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  teams_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+  unassigned_ids_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+  validation_summary_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  idempotency_key: { type: DataTypes.STRING(120) },
+  finalized_group_ids: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+  finalized_by: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  finalized_at: { type: DataTypes.DATE },
+});
+
+const RiskIntervention = sequelize.define('risk_interventions', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'institutions', key: 'id' } },
+  risk_score_id: { type: DataTypes.UUID, references: { model: 'risk_scores', key: 'id' } },
+  created_by: { type: DataTypes.UUID, allowNull: false, references: { model: 'users', key: 'id' } },
+  assigned_to: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'open' },
+  priority: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'high' },
+  title: { type: DataTypes.STRING(300), allowNull: false },
+  notes: { type: DataTypes.TEXT },
+  follow_up_date: { type: DataTypes.DATE },
+  resolved_at: { type: DataTypes.DATE },
+  outcome_notes: { type: DataTypes.TEXT },
+});
+
+// Associations for Enterprise Five modules
+TeamFormationDraft.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+TeamFormationDraft.belongsTo(User, { foreignKey: 'finalized_by', as: 'finalizer' });
+Group.hasMany(RiskIntervention, { foreignKey: 'group_id', as: 'interventions', onDelete: 'CASCADE', onUpdate: 'CASCADE' });
+RiskIntervention.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+RiskIntervention.belongsTo(User, { foreignKey: 'assigned_to', as: 'assignee' });
+RiskIntervention.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+RiskIntervention.belongsTo(RiskScore, { foreignKey: 'risk_score_id', as: 'risk_score' });
+
 module.exports = {
   sequelize,
   Sequelize,
@@ -787,5 +843,7 @@ module.exports = {
   ProjectIntelligenceMemory,
   AIToolExecution,
   AIProactiveAlert,
+  TeamFormationDraft,
+  RiskIntervention,
 };
 

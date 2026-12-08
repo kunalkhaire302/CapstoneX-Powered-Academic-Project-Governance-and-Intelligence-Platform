@@ -103,9 +103,15 @@ Mounts come from backend/src/app.js. Role checks below are route guards. Ownersh
 | `POST /api/ai/teams/form` | admin | aiRoutes.inline | See handler and service |
 | `POST /api/ai/reports/department/pdf` | admin | aiController.generateDepartmentReport | See handler and service |
 | `POST /api/ai/reports/accreditation` | admin | aiController.generateAccreditationReport | See handler and service |
-| `GET /api/analytics/system` | admin | analyticsController.getSystemAnalytics | Evaluation.count, Group.count, Group.findAll, Logbook.count, Topic.count, Topic.findAll, User.count, User.findAll |
+| `GET /api/ai/risk/center`, `GET /api/ai/risk/groups/:groupId` | mentor, admin | riskController.listCenter / getGroupDetail | Group, RiskScore, RiskIntervention, deterministic indicator breakdown |
+| `POST /api/ai/risk/groups/:groupId/assess` | mentor, admin | riskController.refreshAssessment | Persists RiskScore with monotonic index, `model_version`, and `context_version` |
+| `POST /api/ai/risk/interventions`, `PATCH /api/ai/risk/interventions/:id` | mentor, admin | riskController.createIntervention / updateIntervention | RiskIntervention, AuditLog |
+| `GET /api/ai/teams/overview`, `GET /api/ai/teams/roster` | admin | teamFormationController.overview / roster | Eligible active students, `teamPolicy`, server pagination (>50) |
+| `GET/POST /api/ai/teams/drafts`, `GET/PUT /api/ai/teams/drafts/:id`, `POST /api/ai/teams/drafts/:id/finalize`, `GET /api/ai/teams/drafts/:id/export` | admin | teamFormationController.* | TeamFormationDraft, transactional `Group` + `GroupMember` creation, AuditLog, safe CSV |
+| `GET /api/analytics/system` | admin | analyticsController.getSystemAnalytics | Filtered aggregations + `metricDictionary` + null missing rates |
 | `GET /api/analytics/department` | mentor, admin | analyticsController.getDepartmentAnalytics | Group.findAll |
-| `GET /api/audit-logs` | admin | auditLogController.listAuditLogs | AuditLog.findAndCountAll |
+| `GET /api/audit-logs`, `GET /api/audit-logs/export` | admin | auditLogController.listAuditLogs / exportAuditLogs | Scoped summary counts across dataset, redacted metadata, formula-safe CSV |
+| `GET /api/student/advisor-context`, `POST /api/student/advisor/discover`, `DELETE /api/problem/draft/:id`, `POST /api/problem/:id/convert-proposal` | student | recommendationController.* | User, Group, GroupMember, ProblemStatement, Recommendation, RecommendationHistory, Topic |
 | `POST /api/auth/register` | public | authController.register | User.create, User.findOne |
 | `POST /api/auth/admin/register` | admin | authController.register | User.create, User.findOne |
 | `POST /api/auth/login` | public | authController.login | User.create, User.findOne, user.update |

@@ -1,267 +1,514 @@
 'use client';
 
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileText,
+  Lock,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import Card from '@/components/ui/Card';
-import Badge from '@/components/ui/Badge';
-import { useCurrentUser } from '@/lib/hooks';
-import { useState, useEffect, useCallback } from 'react';
+import PageHeader from '@/components/ui/PageHeader';
+import { ErrorState, Alert } from '@/components/ui/Feedback';
+import {
+  DetailDrawer,
+  FilterBar,
+  MetricCard,
+  PageToolbar,
+  Pagination,
+  SearchInput,
+  SeverityBadge,
+} from '@/components/ui/SaasPrimitives';
 import api from '@/lib/api';
+import { useCurrentUser } from '@/lib/hooks';
+import { downloadJson, downloadSafeCsv } from '@/lib/csvExport';
 
 interface AuditEntry {
-  id: string; action: string; entity_type: string; entity_id: string;
-  ip_address: string; metadata: any; created_at?: string; createdAt?: string;
-  User?: { id: string; name: string; email: string; role: string };
+  id: string;
+  action: string;
+  description?: string;
+  entity_type?: string;
+  entity_id?: string | null;
+  ip_address?: string | null;
+  request_id?: string | null;
+  outcome?: 'success' | 'decision' | 'denied' | 'failed' | string;
+  category?: string;
+  metadata_json?: Record<string, unknown>;
+  created_at?: string;
+  User?: { id: string; name: string; email: string; role: string; is_active?: boolean } | null;
 }
 
-// ─── Skeleton ─────────────────────────────────────────────────────────────────
-function SkeletonRow() {
-  return (
-    <tr className="border-b border-gray-50">
-      {[32, 40, 48, 20, 28, 64].map((w, i) => (
-        <td key={i} className="py-3.5 px-4">
-          <div className="h-3.5 bg-gray-100 rounded-lg animate-pulse" style={{ width: `${w * 3}px` }} />
-        </td>
-      ))}
-    </tr>
-  );
+interface AuditSummary {
+  totalMatching: number;
+  eventsToday: number;
+  failedOrDenied: number;
+  decisionsCount: number;
+  uniqueActors: number;
 }
 
-// ─── Action color map ────────────────────────────────────────────────────────
-const ACTION_STYLES: Record<string, { bg: string; text: string; icon: string }> = {
-  created:     { bg: 'bg-emerald-50', text: 'text-emerald-700', icon: '➕' },
-  approved:    { bg: 'bg-emerald-50', text: 'text-emerald-700', icon: '✅' },
-  updated:     { bg: 'bg-blue-50',    text: 'text-blue-700',    icon: '✏️' },
-  login:       { bg: 'bg-blue-50',    text: 'text-blue-700',    icon: '🔑' },
-  register:    { bg: 'bg-blue-50',    text: 'text-blue-700',    icon: '📝' },
-  submitted:   { bg: 'bg-violet-50',  text: 'text-violet-700',  icon: '📤' },
-  joined:      { bg: 'bg-violet-50',  text: 'text-violet-700',  icon: '👋' },
-  rejected:    { bg: 'bg-red-50',     text: 'text-red-700',     icon: '❌' },
-  deactivated: { bg: 'bg-red-50',     text: 'text-red-700',     icon: '🚫' },
-  bulk_import: { bg: 'bg-amber-50',   text: 'text-amber-700',   icon: '📦' },
-  deleted:     { bg: 'bg-red-50',     text: 'text-red-700',     icon: '🗑️' },
-};
-
-const ENTITY_COLORS: Record<string, string> = {
-  user: 'border-l-blue-400', auth: 'border-l-violet-400', topic: 'border-l-amber-400',
-  logbook: 'border-l-emerald-400', evaluation: 'border-l-brand', group: 'border-l-blue-600',
-  notification: 'border-l-slate-400',
-};
-
-const ALL_ENTITIES = ['user', 'auth', 'topic', 'logbook', 'evaluation', 'group', 'notification'];
-
-const AVATAR_GRADIENTS = [
-  'from-brand to-red-700', 'from-blue-500 to-blue-700', 'from-emerald-500 to-emerald-700',
-  'from-violet-500 to-violet-700', 'from-amber-500 to-amber-700',
-];
+const ENTITIES = ['user', 'auth', 'group', 'topic', 'logbook', 'evaluation', 'team_formation_draft', 'risk_intervention', 'agent_run'];
 
 export default function AdminAuditPage() {
   const user = useCurrentUser();
   const [logs, setLogs] = useState<AuditEntry[]>([]);
+  const [summary, setSummary] = useState<AuditSummary | null>(null);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [entityFilter, setEntityFilter] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const limit = 15;
+  const limit = 20;
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [staleCacheWarning, setStaleCacheWarning] = useState(false);
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [entityFilter, setEntityFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [outcomeFilter, setOutcomeFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+
+  const [selectedEvent, setSelectedEvent] = useState<AuditEntry | null>(null);
+  const [showRawJson, setShowRawJson] = useState(false);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const params: any = { page, limit };
+      const params: Record<string, string | number> = { page, limit };
+      if (search.trim()) params.search = search.trim();
       if (entityFilter) params.entity_type = entityFilter;
+      if (roleFilter) params.actor_role = roleFilter;
+      if (outcomeFilter) params.outcome = outcomeFilter;
+      if (fromDate) params.from_date = fromDate;
+      if (toDate) params.to_date = toDate;
+
       const res = await api.get('/audit-logs', { params });
       setLogs(res.data.data || []);
-      setTotal(res.data.pagination?.total || 0);
+      setTotal(res.data.pagination?.total ?? 0);
+      setSummary(res.data.summary || null);
+      setLastSyncedAt(res.data.retrievedAt || new Date().toISOString());
+      setStaleCacheWarning(false);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Audit log records could not be retrieved from the server.';
+      setError(msg);
+      if (logs.length > 0) {
+        setStaleCacheWarning(true);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [entityFilter, fromDate, logs.length, outcomeFilter, page, roleFilter, search, toDate]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchLogs();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [fetchLogs]);
+
+  const handleServerExport = async () => {
+    try {
+      const params: Record<string, string> = {};
+      if (search.trim()) params.search = search.trim();
+      if (entityFilter) params.entity_type = entityFilter;
+      if (roleFilter) params.actor_role = roleFilter;
+      if (outcomeFilter) params.outcome = outcomeFilter;
+      if (fromDate) params.from_date = fromDate;
+      if (toDate) params.to_date = toDate;
+      const res = await api.get('/audit-logs/export', { params, responseType: 'text' });
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `capstonex-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Authorized audit log CSV exported.');
     } catch {
-      setLogs([
-        { id: '1', action: 'user.bulk_import', entity_type: 'user', entity_id: '', ip_address: '::1', metadata: { total: 17, created: 17 }, created_at: new Date().toISOString(), User: { id: '1', name: 'Admin User', email: 'admin@capstonex.com', role: 'admin' } },
-        { id: '2', action: 'auth.login',       entity_type: 'auth', entity_id: '', ip_address: '::1', metadata: null,                         created_at: new Date(Date.now() - 120000).toISOString(), User: { id: '1', name: 'Admin User', email: 'admin@capstonex.com', role: 'admin' } },
-      ]);
-      setTotal(2);
-    } finally { setLoading(false); }
-  }, [page, entityFilter]);
-
-  useEffect(() => { fetchLogs(); }, [fetchLogs]);
-
-  const getActionStyle = (action: string) => {
-    const key = action.split('.').pop() || '';
-    return ACTION_STYLES[key] || { bg: 'bg-gray-50', text: 'text-gray-600', icon: '📋' };
+      // Fallback safe local export of currently authorized rows if export route unavailable
+      downloadSafeCsv(
+        'capstonex-audit-view.csv',
+        ['Timestamp', 'Actor', 'Role', 'Description', 'Action', 'Entity', 'Outcome'],
+        logs.map((l) => [
+          l.created_at || '',
+          l.User ? `${l.User.name} (${l.User.email})` : 'System',
+          l.User?.role || 'system',
+          l.description || l.action,
+          l.action,
+          l.entity_type || '',
+          l.outcome || 'success',
+        ]),
+      );
+    }
   };
 
-  const formatDate = (iso?: string) => {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return iso;
-    const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
-    const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'Just now';
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHrs = Math.floor(diffMin / 60);
-    if (diffHrs < 24) return `${diffHrs}h ago`;
-    return d.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const outcomeBadge = (outcome?: string) => {
+    if (outcome === 'failed' || outcome === 'denied') return <SeverityBadge level="danger" label={outcome === 'denied' ? 'Access Denied' : 'Failed'} />;
+    if (outcome === 'decision') return <SeverityBadge level="info" label="Decision" />;
+    return <SeverityBadge level="success" label="Completed" />;
   };
 
-  const getTimestamp = (log: AuditEntry) => log.created_at || log.createdAt || '';
-  const totalPages = Math.ceil(total / limit);
+  const entityLink = (entry: AuditEntry) => {
+    if (!entry.entity_id) return null;
+    if (entry.entity_type === 'group') return `/admin/workspace?groupId=${entry.entity_id}`;
+    if (entry.entity_type === 'topic') return '/admin/topics';
+    if (entry.entity_type === 'risk_intervention') return '/admin/risk';
+    if (entry.entity_type === 'agent_run') return '/admin/ai-team';
+    if (entry.entity_type === 'team_formation_draft') return '/admin/teams';
+    return null;
+  };
 
-  // KPI aggregates from fetched logs
-  const todayLogs = logs.filter(l => {
-    const d = new Date(getTimestamp(l));
-    const now = new Date();
-    return d.getDate() === now.getDate() && d.getMonth() === now.getMonth();
-  });
-  const errorLogs = logs.filter(l => ['rejected', 'deactivated', 'deleted'].some(k => l.action.includes(k)));
-  const uniqueUsers = new Set(logs.map(l => l.User?.id).filter(Boolean)).size;
+  const hasFilters = Boolean(search || entityFilter || roleFilter || outcomeFilter || fromDate || toDate);
 
   return (
     <DashboardLayout role="admin" title="Audit Log" userName={user?.name || 'Admin'}>
-
-      {/* ── Page Header ─────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-8">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center text-white text-xl shadow-sm">📋</div>
-          <div>
-            <h2 className="text-2xl font-display text-thunder">Audit Log</h2>
-            <p className="text-sm text-slate mt-0.5">Complete activity trail across all platform entities</p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-100 rounded-full text-xs font-semibold text-slate">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          {total} total entries
-        </span>
-      </div>
-
-      {/* ── KPI Row ─────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {[
-          { label: 'Total Events',   value: total,            icon: '📊', color: 'from-violet-500 to-violet-600' },
-          { label: 'Today',          value: todayLogs.length, icon: '📅', color: 'from-blue-500 to-blue-600' },
-          { label: 'Error Events',   value: errorLogs.length, icon: '⚠️', color: 'from-red-500 to-red-600' },
-          { label: 'Unique Users',   value: uniqueUsers,      icon: '👤', color: 'from-emerald-500 to-emerald-600' },
-        ].map((k, i) => (
-          <Card key={i} className="group">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs text-slate font-medium uppercase tracking-wide">{k.label}</p>
-                <p className="text-3xl font-display text-thunder mt-1.5">{loading ? '—' : k.value}</p>
-              </div>
-              <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${k.color} flex items-center justify-center text-xl shadow-sm group-hover:scale-110 transition-transform`}>
-                {k.icon}
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {/* ── Entity Filter Pills ──────────────────────────────────────── */}
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
-        {['', ...ALL_ENTITIES].map(e => (
-          <button key={e} onClick={() => { setEntityFilter(e); setPage(1); }}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold capitalize transition-all border ${
-              entityFilter === e
-                ? 'bg-thunder text-white border-thunder shadow-sm'
-                : 'bg-white text-slate border-gray-200 hover:border-gray-300 hover:text-thunder'
-            }`}>
-            {e || `All (${total})`}
+      <PageToolbar
+        breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Audit Log' }]}
+        lastUpdated={lastSyncedAt}
+        loading={loading}
+        onRefresh={fetchLogs}
+        actions={
+          <button
+            type="button"
+            disabled={logs.length === 0}
+            onClick={handleServerExport}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Authorized CSV
           </button>
-        ))}
+        }
+      />
+
+      <PageHeader
+        title="Audit Log"
+        description="Append-only institutional activity and governance event trail with institution isolation and secret redaction."
+        badge={
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+            <Lock className="h-3 w-3" />
+            Append-only
+          </span>
+        }
+      />
+
+      {/* Server-calculated Institutional Summaries */}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          label="Total Matching Events"
+          value={summary ? summary.totalMatching : null}
+          subtitle="Across full authorized scope"
+          icon={<FileText className="h-4 w-4" />}
+          loading={loading}
+        />
+        <MetricCard
+          label="Events Today (UTC)"
+          value={summary ? summary.eventsToday : null}
+          subtitle="Recorded since 00:00 UTC"
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          loading={loading}
+        />
+        <MetricCard
+          label="Failures & Access Denials"
+          value={summary ? summary.failedOrDenied : null}
+          subtitle={`${summary?.decisionsCount ?? 0} academic/admin decisions`}
+          tone={summary && summary.failedOrDenied > 0 ? 'danger' : 'neutral'}
+          icon={<ShieldAlert className="h-4 w-4" />}
+          loading={loading}
+          onClick={() => {
+            setOutcomeFilter('denied');
+            setPage(1);
+          }}
+        />
+        <MetricCard
+          label="Unique Active Actors"
+          value={summary ? summary.uniqueActors : null}
+          subtitle="Distinct users in matching scope"
+          icon={<Users className="h-4 w-4" />}
+          loading={loading}
+        />
       </div>
 
-      {/* ── Timeline Table ───────────────────────────────────────────── */}
-      <Card padding="sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50/60">
-                {['Time', 'User', 'Action', 'Entity', 'IP Address', 'Details'].map(h => (
-                  <th key={h} className="text-left py-3 px-4 text-xs font-bold text-slate uppercase tracking-wider">{h}</th>
-                ))}
+      <FilterBar
+        hasActiveFilters={hasFilters}
+        onReset={() => {
+          setSearch('');
+          setEntityFilter('');
+          setRoleFilter('');
+          setOutcomeFilter('');
+          setFromDate('');
+          setToDate('');
+          setPage(1);
+        }}
+      >
+        <SearchInput
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          placeholder="Search actor, action, entity, or request ID..."
+          className="min-w-[230px] flex-1"
+        />
+        <select
+          aria-label="Filter by entity"
+          value={entityFilter}
+          onChange={(e) => {
+            setEntityFilter(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+        >
+          <option value="">All Entities</option>
+          {ENTITIES.map((ent) => (
+            <option key={ent} value={ent}>{ent.replaceAll('_', ' ')}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by actor role"
+          value={roleFilter}
+          onChange={(e) => {
+            setRoleFilter(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+        >
+          <option value="">All Roles</option>
+          <option value="student">Student</option>
+          <option value="mentor">Mentor</option>
+          <option value="admin">Admin</option>
+        </select>
+        <select
+          aria-label="Filter by outcome"
+          value={outcomeFilter}
+          onChange={(e) => {
+            setOutcomeFilter(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+        >
+          <option value="">All Outcomes</option>
+          <option value="success">Completed</option>
+          <option value="decision">Governance Decision</option>
+          <option value="denied">Access Denied</option>
+          <option value="failed">Operation Failed</option>
+        </select>
+        <input
+          type="date"
+          aria-label="From date"
+          value={fromDate}
+          onChange={(e) => {
+            setFromDate(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+        />
+        <input
+          type="date"
+          aria-label="To date"
+          value={toDate}
+          onChange={(e) => {
+            setToDate(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+        />
+      </FilterBar>
+
+      {staleCacheWarning && (
+        <div className="mb-4">
+          <Alert title="Displaying previously verified records (refresh failed)" tone="warning">
+            Last successful sync: {lastSyncedAt ? new Date(lastSyncedAt).toLocaleString() : 'Unknown'}. Error: {error}
+          </Alert>
+        </div>
+      )}
+
+      {error && logs.length === 0 ? (
+        <ErrorState title="Audit records unavailable" description={error} onRetry={fetchLogs} />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Timestamp</th>
+                <th className="px-4 py-3 font-semibold">Actor</th>
+                <th className="px-4 py-3 font-semibold">Action & Description</th>
+                <th className="px-4 py-3 font-semibold">Resource</th>
+                <th className="px-4 py-3 font-semibold">Outcome</th>
+                <th className="px-4 py-3 font-semibold text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody>
-              {loading ? (
-                Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
+            <tbody className="divide-y divide-slate-100">
+              {loading && logs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">Loading verified audit events...</td>
+                </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>
-                    <div className="py-16 flex flex-col items-center gap-3 text-center">
-                      <span className="text-5xl">📭</span>
-                      <p className="font-semibold text-thunder">No audit logs found</p>
-                      <p className="text-sm text-slate">Activity will appear here as users interact with the platform</p>
-                    </div>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    No matching audit events found for the selected filters.
                   </td>
                 </tr>
               ) : (
-                logs.map((log, idx) => {
-                  const style = getActionStyle(log.action);
-                  const entityColor = ENTITY_COLORS[log.entity_type] || 'border-l-gray-300';
-                  const grad = AVATAR_GRADIENTS[idx % AVATAR_GRADIENTS.length];
-                  const isExpanded = expandedId === log.id;
-                  return (
-                    <>
-                      <tr key={log.id}
-                        className={`border-b border-gray-50 last:border-0 hover:bg-slate-50/60 transition-colors border-l-2 ${entityColor} cursor-pointer`}
-                        onClick={() => setExpandedId(isExpanded ? null : log.id)}>
-                        <td className="py-3.5 px-4 text-slate font-mono text-xs whitespace-nowrap">{formatDate(getTimestamp(log))}</td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className={`w-7 h-7 rounded-full bg-gradient-to-br ${grad} flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0`}>
-                              {(log.User?.name || 'S').charAt(0)}
-                            </div>
-                            <div>
-                              <p className="text-xs font-semibold text-thunder">{log.User?.name || 'System'}</p>
-                              <p className="text-[10px] text-slate">{log.User?.role || ''}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${style.bg} ${style.text}`}>
-                            {style.icon} {log.action}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold capitalize border border-l-2 ${entityColor} border-r-0 border-t-0 border-b-0 bg-gray-50 text-slate`}>
-                            {log.entity_type}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-slate font-mono text-[11px]">{log.ip_address}</td>
-                        <td className="py-3.5 px-4 text-[11px] text-slate">
-                          {log.metadata
-                            ? <span className="flex items-center gap-1">{isExpanded ? '▼' : '▶'} <span className="truncate max-w-[120px]">{JSON.stringify(log.metadata).substring(0, 40)}…</span></span>
-                            : '—'}
-                        </td>
-                      </tr>
-                      {isExpanded && log.metadata && (
-                        <tr key={`${log.id}-expanded`} className="bg-gray-50/80">
-                          <td colSpan={6} className="px-6 py-3">
-                            <pre className="text-[11px] font-mono text-slate bg-white border border-gray-100 rounded-xl p-3 overflow-x-auto max-h-32">
-                              {JSON.stringify(log.metadata, null, 2)}
-                            </pre>
-                          </td>
-                        </tr>
+                logs.map((entry) => (
+                  <tr
+                    key={entry.id}
+                    onClick={() => {
+                      setSelectedEvent(entry);
+                      setShowRawJson(false);
+                    }}
+                    className="cursor-pointer hover:bg-slate-50/70"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                      {entry.created_at ? new Date(entry.created_at).toLocaleString() : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      {entry.User ? (
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {entry.User.name}
+                            {entry.User.is_active === false && (
+                              <span className="ml-1.5 text-[10px] font-normal text-slate-400">(deactivated)</span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500">{entry.User.role} · {entry.User.email}</p>
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">System / Automated</span>
                       )}
-                    </>
-                  );
-                })
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{entry.description || entry.action}</p>
+                      <p className="font-mono text-[11px] text-slate-400">{entry.action}</p>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                        {entry.entity_type || 'system'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{outcomeBadge(entry.outcome)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEvent(entry);
+                          setShowRawJson(false);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <Eye className="h-3 w-3" />
+                        Details
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
+      )}
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3.5 border-t border-gray-100 bg-gray-50/40">
-            <p className="text-xs text-slate">Page <span className="font-semibold text-thunder">{page}</span> of {totalPages}</p>
-            <div className="flex gap-1">
-              <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-white transition-colors">← Prev</button>
-              <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}
-                className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-white transition-colors">Next →</button>
+      <Pagination page={page} total={total} limit={limit} onPageChange={setPage} />
+
+      {/* Event Investigation Drawer */}
+      <DetailDrawer
+        open={Boolean(selectedEvent)}
+        onClose={() => setSelectedEvent(null)}
+        title={selectedEvent?.description || selectedEvent?.action || 'Audit Event'}
+        subtitle={selectedEvent ? `${selectedEvent.action} · ${selectedEvent.created_at ? new Date(selectedEvent.created_at).toUTCString() : ''}` : ''}
+      >
+        {selectedEvent && (
+          <div className="space-y-5 text-xs">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div>
+                <p className="text-slate-500">Outcome</p>
+                <div className="mt-1">{outcomeBadge(selectedEvent.outcome)}</div>
+              </div>
+              <div>
+                <p className="text-slate-500">Actor</p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {selectedEvent.User ? `${selectedEvent.User.name} (${selectedEvent.User.role})` : 'System'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Entity Reference</p>
+                <p className="mt-1 font-mono text-[11px] text-slate-800">
+                  {selectedEvent.entity_type || 'none'} {selectedEvent.entity_id ? `· ${selectedEvent.entity_id}` : ''}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Request / Client Trace</p>
+                <p className="mt-1 font-mono text-[11px] text-slate-800">
+                  {selectedEvent.request_id || 'no-req-id'} · {selectedEvent.ip_address || 'IP omitted'}
+                </p>
+              </div>
+            </div>
+
+            {entityLink(selectedEvent) && (
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3">
+                <span className="font-medium text-slate-700">Inspect related resource</span>
+                <Link href={entityLink(selectedEvent)!} className="font-semibold text-brand underline">
+                  Open {selectedEvent.entity_type?.replaceAll('_', ' ')} →
+                </Link>
+              </div>
+            )}
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold text-slate-900">Structured Event Details</h3>
+              {!selectedEvent.metadata_json || Object.keys(selectedEvent.metadata_json).length === 0 ? (
+                <p className="text-slate-500">No additional metadata recorded for this event.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                  {Object.entries(selectedEvent.metadata_json).map(([k, v]) => (
+                    <div key={k} className="flex items-start justify-between gap-4 px-3.5 py-2.5">
+                      <span className="font-medium text-slate-600">{k.replaceAll('_', ' ')}</span>
+                      <span className="max-w-xs break-all text-right font-mono text-[11px] text-slate-900">
+                        {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowRawJson((p) => !p)}
+                  className="text-xs font-semibold text-slate-600 underline"
+                >
+                  {showRawJson ? 'Hide technical JSON payload' : 'View technical JSON payload'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadJson(`audit-event-${selectedEvent.id.slice(0, 8)}.json`, selectedEvent)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  <AlertTriangle className="hidden" />
+                  <Download className="h-3.5 w-3.5" />
+                  Download JSON
+                </button>
+              </div>
+              {showRawJson && (
+                <pre className="mt-2 max-h-60 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-[11px] text-slate-100">
+                  {JSON.stringify(selectedEvent, null, 2)}
+                </pre>
+              )}
             </div>
           </div>
         )}
-      </Card>
+      </DetailDrawer>
     </DashboardLayout>
   );
 }

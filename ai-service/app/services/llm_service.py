@@ -321,3 +321,112 @@ async def generate_text(prompt: str, system_prompt: str = "You are a helpful ass
             logger.error("Local text generation failed: %s", exc)
 
     return "AI text generation is currently unavailable."
+
+
+async def generate_ai_suggestions(
+    title: str,
+    problem_statement: str,
+    description: str = "",
+    domain: str = "",
+    tech_stack: Optional[List[str]] = None,
+    target_audience: str = "",
+    expected_impact: str = "",
+    scores: Optional[Dict[str, Any]] = None,
+    similar_projects: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Generate structured, editable improvement drafts for a student problem statement.
+    Falls back cleanly to deterministic structural guidance when LLM inference is inactive.
+    """
+    tech_list = tech_stack or []
+    schema = {
+        "type": "object",
+        "properties": {
+            "overall_verdict": {"type": "string"},
+            "problem_statement_rewrite": {"type": "string"},
+            "scope_adjustment": {"type": "string"},
+            "improvement_suggestions": {"type": "array", "items": {"type": "string"}},
+            "missing_features": {"type": "array", "items": {"type": "string"}},
+            "tech_recommendations": {"type": "array", "items": {"type": "string"}},
+            "recommended_frameworks": {"type": "array", "items": {"type": "string"}},
+            "risks": {"type": "array", "items": {"type": "string"}},
+            "milestones": {"type": "array", "items": {"type": "string"}},
+            "mentor_questions": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["overall_verdict", "improvement_suggestions", "missing_features", "risks"],
+    }
+
+    prompt = json.dumps({
+        "task": "Review and suggest editable capstone improvements without inventing completed work or fake market stats.",
+        "title": title,
+        "problem_statement": problem_statement,
+        "description": description,
+        "domain": domain,
+        "tech_stack": tech_list,
+        "target_audience": target_audience,
+        "expected_impact": expected_impact,
+        "scores": scores or {},
+        "similar_projects": similar_projects or [],
+    }, default=str)[:8000]
+
+    llm_out = await generate_structured_response(prompt, schema)
+    if isinstance(llm_out, dict) and llm_out.get("improvement_suggestions"):
+        llm_out["model_mode"] = "model_backed"
+        return llm_out
+
+    # Grounded deterministic fallback suggestions strictly from provided fields
+    suggestions: List[str] = []
+    missing: List[str] = []
+    risks: List[str] = []
+
+    if len((problem_statement or "").split()) < 20:
+        suggestions.append("Expand your problem statement to identify the exact user pain point, current manual workflow, and measurable evaluation metric.")
+    if not (description or "").strip():
+        missing.append("Proposed system workflow and core functional modules description.")
+        suggestions.append("Add a 3–4 sentence architecture & user workflow summary explaining how the solution works end to end.")
+    if not tech_list:
+        missing.append("Target technology stack (frontend, backend, persistence, or model tooling).")
+        suggestions.append("Specify concrete tools and frameworks matched to your team's current skills.")
+    if not (target_audience or "").strip():
+        missing.append("Primary target users and institutional deployment constraints.")
+    if not (expected_impact or "").strip():
+        missing.append("Observable evaluation criteria to test whether the project succeeded.")
+
+    if similar_projects:
+        top_sim = similar_projects[0]
+        if float(top_sim.get("similarity") or 0) >= 65:
+            suggestions.append(
+                f"Clarify how your approach differentiates from '{top_sim.get('title', 'similar entry')}' in scope, dataset, or workflow."
+            )
+
+    if len(tech_list) > 6:
+        risks.append("Broad technology stack (>6 tools) increases integration overhead within an academic term.")
+    if not risks:
+        risks.append("Validate data availability and mentor rubric alignment before locking final sprint scope.")
+
+    rewrite = (
+        f"For {target_audience or 'target capstone users'}, build {title} to address: "
+        f"{(problem_statement or '').strip()[:260]}. Validate success using measurable completion criteria "
+        f"and {domain or 'domain-specific'} baseline testing."
+    )
+
+    return {
+        "overall_verdict": "Proposal structure inspected via deterministic readiness rules. Review missing items and editable suggestions below.",
+        "problem_statement_rewrite": rewrite,
+        "scope_adjustment": "Focus Phase 1 on one end-to-end core workflow with automated verification before optional extensions.",
+        "improvement_suggestions": suggestions or ["Problem structure is clear; confirm milestone dates and evaluation rubric with your mentor."],
+        "missing_features": missing or ["Automated end-to-end verification tests and user feedback checklist."],
+        "tech_recommendations": tech_list[:5] or ["Use modular REST API + relational persistence matching your team profile."],
+        "recommended_frameworks": tech_list[:4],
+        "risks": risks,
+        "milestones": [
+            "Week 1–2: Finalize requirements specification & database schema",
+            "Week 3–6: Implement core backend workflows and primary UI",
+            "Week 7–9: End-to-end testing, faculty demo review & documentation",
+        ],
+        "mentor_questions": [
+            "Is the proposed scope achievable within our remaining cohort weeks?",
+            "Which baseline metric or evaluation rubric criterion should we prioritize first?",
+        ],
+        "model_mode": "deterministic_checks",
+    }

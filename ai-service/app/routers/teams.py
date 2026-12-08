@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 async def create_teams(request: TeamFormationRequest):
     """Form balanced teams using K-Means clustering on student skills."""
     try:
-        result = form_teams(request.students, request.team_size)
+        result = await form_teams(request.students, request.team_size)
         return result
     except Exception as e:
         logger.error(f"Team formation error: {str(e)}")

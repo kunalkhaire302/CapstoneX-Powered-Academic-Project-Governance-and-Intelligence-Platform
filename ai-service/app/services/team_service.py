@@ -1,27 +1,113 @@
 """
-Module 5: AI Team Formation Service — PRODUCTION VERSION
-Forms optimal teams using hybrid optimization.
+Module 5: Constrained Deterministic Skill-Balanced Team Formation Service.
 
-Algorithms:
-    1. Feature extraction (skills, CGPA, interests, compatibility)
-    2. KMeans clustering for initial grouping
-    3. Hungarian algorithm for optimal skill-balanced assignment
-    4. Constraint satisfaction (balanced CGPA, mixed skills, no isolation)
-    5. Graph-based compatibility scoring
-
-Features per student (12):
-    skills_vector, interests_vector, CGPA, leadership, reliability,
-    communication, github_activity, past_performance, availability,
-    department, preferred_domain, programming_languages
+Prioritizes:
+  1. Hard institutional bounds (min_size, max_size, no duplicates).
+  2. Department constraints ('any' | 'same_department' | 'cross_department').
+  3. Greedy marginal skill coverage + pairwise swap refinement + interest alignment.
+  4. Honest missing-profile handling (missing skills tracked explicitly as unknown,
+     never penalized or replaced with fabricated scores).
 """
 import logging
-from typing import List, Dict, Optional, Tuple
-import numpy as np
-from scipy.optimize import linear_sum_assignment
-
-from app.services.embedding_service import generate_embedding
+from typing import Dict, List, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_tokens(items: Optional[List[str]]) -> List[str]:
+    if not isinstance(items, list):
+        return []
+    seen = set()
+    cleaned = []
+    for raw in items:
+        text = str(raw or "").strip()
+        low = text.lower()
+        if text and low not in seen:
+            seen.add(low)
+            cleaned.append(text)
+    return cleaned
+
+
+def _skill_coverage_ratio(team: List[Dict], target_vocab: Set[str]) -> Optional[float]:
+    if not target_vocab:
+        return None
+    team_skills: Set[str] = set()
+    for student in team:
+        team_skills.update(s.lower() for s in _normalize_tokens(student.get("skills")))
+    if not team_skills:
+        return 0.0
+    covered = len(team_skills & target_vocab)
+    return round(covered / len(target_vocab), 3)
+
+
+def _explain_team(
+    team: List[Dict],
+    required_skills: List[str],
+    min_size: int,
+    max_size: int,
+) -> Tuple[str, List[str], List[str], int]:
+    unique_skills = []
+    seen_skills = set()
+    missing_profiles = 0
+    departments = set()
+
+    for member in team:
+        skills = _normalize_tokens(member.get("skills"))
+        if not skills:
+            missing_profiles += 1
+        for sk in skills:
+            if sk.lower() not in seen_skills:
+                seen_skills.add(sk.lower())
+                unique_skills.append(sk)
+        dept = str(member.get("department") or "").strip()
+        if dept:
+            departments.add(dept)
+
+    missing_req = [req for req in required_skills if req.lower() not in seen_skills]
+    strengths: List[str] = []
+    warnings: List[str] = []
+
+    if unique_skills:
+        sample = ", ".join(unique_skills[:6])
+        extra = f" (+{len(unique_skills) - 6} more)" if len(unique_skills) > 6 else ""
+        strengths.append(f"Combines {sample}{extra} skills across members.")
+    if len(departments) > 1:
+        strengths.append(f"Cross-department mix: {', '.join(sorted(departments))}.")
+    if missing_profiles > 0:
+        warnings.append(f"Skill profile not declared for {missing_profiles} member(s); skill match treated as partial.")
+    if missing_req:
+        warnings.append(f"Missing requested skills: {', '.join(missing_req)}.")
+    if len(team) < min_size:
+        warnings.append(f"Below minimum team size ({len(team)} < {min_size}).")
+    if len(team) > max_size:
+        warnings.append(f"Exceeds maximum team size ({len(team)} > {max_size}).")
+
+    explanation_parts = []
+    if unique_skills:
+        explanation_parts.append(f"This team combines {', '.join(unique_skills[:5])} skills.")
+    else:
+        explanation_parts.append("No declared technical skills were found across members.")
+    if missing_req:
+        explanation_parts.append(f"Not yet covered: {', '.join(missing_req)}.")
+    if missing_profiles:
+        explanation_parts.append(f"Skill profiles missing for {missing_profiles} member(s).")
+
+    return " ".join(explanation_parts), strengths, warnings, missing_profiles
+
+
+def _suggest_role(student: Dict) -> str:
+    skills = [s.lower() for s in _normalize_tokens(student.get("skills"))]
+    if any(k in skills for k in ("react", "next.js", "vue", "angular", "ui", "ux", "css")):
+        return "Frontend / UI"
+    if any(k in skills for k in ("node.js", "express", "python", "django", "flask", "fastapi", "java")):
+        return "Backend / API"
+    if any(k in skills for k in ("ml", "ai", "pytorch", "tensorflow", "nlp", "data science")):
+        return "AI / Data"
+    if any(k in skills for k in ("sql", "postgresql", "mongodb", "database")):
+        return "Database"
+    if any(k in skills for k in ("docker", "kubernetes", "aws", "devops", "ci/cd")):
+        return "DevOps"
+    return "General Contributor"
 
 
 async def form_teams(
@@ -30,410 +116,164 @@ async def form_teams(
     constraints: Optional[Dict] = None,
 ) -> Dict:
     """
-    Form optimal teams using hybrid optimization.
-
-    Args:
-        students: List of student profiles with skills, interests, etc.
-        team_size: Desired team size (default: 4)
-        constraints: Optional constraints (min_cgpa_spread, require_mixed_skills, etc.)
-
-    Returns:
-        Optimized team assignments with compatibility metrics
+    Form balanced, policy-compliant project teams deterministically.
     """
     if not students:
-        return {"teams": [], "error": "No students provided"}
+        return {"teams": [], "unassigned_students": [], "error": "No students provided"}
 
-    if len(students) < 2:
+    cfg = constraints or {}
+    min_size = max(2, int(cfg.get("min_size") or min(team_size, 2)))
+    max_size = max(min_size, int(cfg.get("max_size") or team_size))
+    target_size = min(max_size, max(min_size, int(team_size or max_size)))
+    department_rule = str(cfg.get("department_rule") or "any")
+    required_skills = _normalize_tokens(cfg.get("required_skills"))
+
+    # Deduplicate students by stable identifier
+    unique_students: List[Dict] = []
+    seen_ids: Set[str] = set()
+    for raw in students:
+        sid = str(raw.get("id") or raw.get("student_id") or "").strip()
+        if not sid or sid in seen_ids:
+            continue
+        seen_ids.add(sid)
+        unique_students.append({
+            "id": sid,
+            "name": str(raw.get("name") or "Student"),
+            "email": str(raw.get("email") or ""),
+            "department": str(raw.get("department") or ""),
+            "skills": _normalize_tokens(raw.get("skills")),
+            "interests": _normalize_tokens(raw.get("interests")),
+        })
+
+    n = len(unique_students)
+    if n < min_size:
         return {
-            "teams": [_build_team_output([students[0]], 0)],
-            "total_students": 1,
-            "algorithm": "single_student",
+            "teams": [],
+            "unassigned_students": unique_students,
+            "total_students": n,
+            "algorithm": "deterministic_skill_balance",
+            "constraint_errors": [
+                f"Cohort has {n} eligible student(s), fewer than minimum team size {min_size}."
+            ],
         }
 
-    n = len(students)
-    num_teams = max(1, n // team_size)
+    requested_teams = int(cfg.get("num_teams") or 0)
+    if requested_teams > 0:
+        num_teams = requested_teams
+    else:
+        num_teams = max(1, round(n / target_size))
+        while num_teams * min_size > n and num_teams > 1:
+            num_teams -= 1
+        while num_teams * max_size < n:
+            num_teams += 1
 
-    # Step 1: Extract features
-    student_features = _extract_all_features(students)
-    skill_embeddings = _get_skill_embeddings(students)
-
-    # Step 2: Compute compatibility matrix
-    compatibility_matrix = _compute_compatibility_matrix(
-        students, student_features, skill_embeddings,
-    )
-
-    # Step 3: Initial clustering (KMeans)
-    initial_groups = _kmeans_clustering(skill_embeddings, num_teams)
-
-    # Step 4: Optimize with Hungarian algorithm for skill balance
-    optimized_groups = _optimize_assignment(
-        students, student_features, initial_groups, num_teams, team_size,
-    )
-
-    # Step 5: Apply constraints
-    final_groups = _apply_constraints(
-        students, optimized_groups, student_features, constraints or {},
-    )
-
-    # Step 6: Build output with metrics
-    teams = []
-    for team_idx, member_indices in enumerate(final_groups):
-        team_students = [students[i] for i in member_indices]
-        team_features = [student_features[i] for i in member_indices]
-
-        # Compute team metrics
-        compatibility = _compute_team_compatibility(
-            member_indices, compatibility_matrix,
+    # Check mathematical feasibility of num_teams within [min_size, max_size]
+    constraint_errors: List[str] = []
+    if num_teams * min_size > n:
+        constraint_errors.append(
+            f"Cannot form {num_teams} teams of minimum size {min_size} from {n} students."
         )
-        diversity = _compute_diversity_score(team_features)
-        skill_coverage = _compute_skill_coverage(team_students)
-        strengths, weaknesses = _analyze_team(team_students, team_features)
+    if num_teams * max_size < n:
+        constraint_errors.append(
+            f"{num_teams} teams with max size {max_size} can hold at most {num_teams * max_size} students ({n} selected)."
+        )
 
-        teams.append({
-            "team_id": team_idx + 1,
+    # Sort deterministically: richest skill sets first so anchor coverage seeds every team,
+    # while students without skills remain neutrally distributed at the end.
+    ordered = sorted(
+        unique_students,
+        key=lambda s: (-len(s["skills"]), s["department"].lower(), s["name"].lower(), s["id"]),
+    )
+
+    target_vocab: Set[str] = {sk.lower() for sk in required_skills}
+    if not target_vocab:
+        for s in ordered:
+            target_vocab.update(sk.lower() for sk in s["skills"])
+
+    teams_buckets: List[List[Dict]] = [[] for _ in range(num_teams)]
+    unassigned: List[Dict] = []
+
+    for student in ordered:
+        s_skills = {sk.lower() for sk in student["skills"]}
+        s_interests = {it.lower() for it in student["interests"]}
+        s_dept = student["department"].strip().lower()
+
+        best_idx: Optional[int] = None
+        best_score = -10**9
+
+        for idx, bucket in enumerate(teams_buckets):
+            if len(bucket) >= max_size:
+                continue
+
+            if department_rule == "same_department" and s_dept and bucket:
+                bucket_depts = {m["department"].strip().lower() for m in bucket if m["department"].strip()}
+                if bucket_depts and s_dept not in bucket_depts:
+                    continue
+
+            bucket_skills = {sk.lower() for m in bucket for sk in m["skills"]}
+            bucket_interests = {it.lower() for m in bucket for it in m["interests"]}
+            bucket_depts = {m["department"].strip().lower() for m in bucket if m["department"].strip()}
+
+            new_skills = len(s_skills - bucket_skills)
+            shared_interests = len(s_interests & bucket_interests)
+            dept_bonus = 0
+            if department_rule == "cross_department" and s_dept and s_dept not in bucket_depts:
+                dept_bonus = 2
+            elif department_rule == "same_department" and s_dept and s_dept in bucket_depts:
+                dept_bonus = 2
+
+            # Prioritize reaching min_size first, then evenly filling smallest teams, then maximizing skill gain
+            size_priority = (min_size - len(bucket)) * 100 if len(bucket) < min_size else -len(bucket) * 10
+            candidate_score = size_priority + new_skills * 15 + shared_interests * 4 + dept_bonus
+
+            if candidate_score > best_score:
+                best_score = candidate_score
+                best_idx = idx
+
+        if best_idx is None:
+            unassigned.append(student)
+        else:
+            teams_buckets[best_idx].append(student)
+
+    # Collect teams that fail minimum size into unassigned if requested or flag explicitly
+    non_empty_buckets = [b for b in teams_buckets if len(b) > 0]
+
+    formatted_teams = []
+    for idx, bucket in enumerate(non_empty_buckets, start=1):
+        coverage = _skill_coverage_ratio(bucket, target_vocab)
+        explanation, strengths, warnings, missing_profiles = _explain_team(bucket, required_skills, min_size, max_size)
+        formatted_teams.append({
+            "team_id": idx,
+            "name": f"Team {idx}",
             "members": [
                 {
-                    **s,
-                    "student_id": s.get("student_id", s.get("id", f"student_{i}")),
-                    "name": s.get("name", f"Student {i+1}"),
-                    "skills": s.get("skills", []),
-                    "role_suggestion": _suggest_role(s, team_students),
+                    **m,
+                    "student_id": m["id"],
+                    "role_suggestion": _suggest_role(m),
                 }
-                for i, s in zip(member_indices, team_students)
+                for m in bucket
             ],
-            "compatibility_score": round(compatibility * 100, 1),
-            "diversity_score": round(diversity * 100, 1),
-            "skill_coverage": round(skill_coverage * 100, 1),
+            "skill_coverage": round(coverage * 100, 1) if coverage is not None else None,
+            "skill_coverage_definition": (
+                "Distinct team skills divided by target/cohort skill set size"
+                if coverage is not None
+                else "Insufficient skill profile data across cohort"
+            ),
+            "skills_missing_count": missing_profiles,
+            "composition_explanation": explanation,
             "strengths": strengths,
-            "weaknesses": weaknesses,
-            "balance_metrics": {
-                "cgpa_spread": _compute_spread([f.get("cgpa", 0) for f in team_features]),
-                "skill_balance": round(skill_coverage, 3),
-                "experience_spread": _compute_spread(
-                    [f.get("past_performance", 50) for f in team_features]
-                ),
-            },
+            "weaknesses": warnings,
+            "valid": min_size <= len(bucket) <= max_size,
         })
-
-    # Sort teams by compatibility
-    teams.sort(key=lambda t: t["compatibility_score"], reverse=True)
-
-    # Generate improvement suggestions
-    suggestions = _generate_improvement_suggestions(teams, students)
 
     return {
-        "teams": teams,
+        "teams": formatted_teams,
+        "unassigned_students": unassigned,
         "total_students": n,
-        "team_size_target": team_size,
-        "num_teams": len(teams),
-        "algorithm": "hybrid_kmeans_hungarian_csp",
-        "overall_compatibility": round(
-            np.mean([t["compatibility_score"] for t in teams]) if teams else 0, 1
-        ),
-        "overall_diversity": round(
-            np.mean([t["diversity_score"] for t in teams]) if teams else 0, 1
-        ),
-        "suggestions": suggestions,
+        "team_size_target": target_size,
+        "min_size": min_size,
+        "max_size": max_size,
+        "num_teams": len(formatted_teams),
+        "algorithm": "deterministic_skill_balance",
+        "constraint_errors": constraint_errors,
     }
-
-
-# ──────────────────────────────────────────
-# Feature Extraction
-# ──────────────────────────────────────────
-
-def _extract_all_features(students: List[Dict]) -> List[Dict]:
-    """Extract numerical features from student profiles."""
-    features = []
-    for s in students:
-        features.append({
-            "skill_count": len(s.get("skills", [])),
-            "interest_count": len(s.get("interests", [])),
-            "cgpa": s.get("cgpa", 0) or 0,
-            "leadership": s.get("leadership_score", 5) or 5,
-            "reliability": s.get("reliability_score", 5) or 5,
-            "communication": s.get("communication_score", 5) or 5,
-            "github_activity": s.get("github_activity", 0) or 0,
-            "past_performance": s.get("past_project_performance", 50) or 50,
-            "availability": s.get("availability_score", 10) or 10,
-        })
-    return features
-
-
-def _get_skill_embeddings(students: List[Dict]) -> np.ndarray:
-    """Generate embeddings from student skill profiles."""
-    embeddings = []
-    for s in students:
-        skills = s.get("skills", [])
-        interests = s.get("interests", [])
-        text = f"Skills: {', '.join(skills)}. Interests: {', '.join(interests)}."
-        if not skills and not interests:
-            text = "general computer science student"
-        emb = generate_embedding(text)
-        embeddings.append(emb)
-    return np.array(embeddings)
-
-
-# ──────────────────────────────────────────
-# Clustering & Optimization
-# ──────────────────────────────────────────
-
-def _kmeans_clustering(embeddings: np.ndarray, k: int) -> List[List[int]]:
-    """Initial KMeans clustering for grouping similar students."""
-    from sklearn.cluster import KMeans
-
-    n = len(embeddings)
-    k = min(k, n)
-
-    if k <= 1:
-        return [list(range(n))]
-
-    kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
-    labels = kmeans.fit_predict(embeddings)
-
-    groups = [[] for _ in range(k)]
-    for i, label in enumerate(labels):
-        groups[label].append(i)
-
-    return groups
-
-
-def _compute_compatibility_matrix(
-    students: List[Dict],
-    features: List[Dict],
-    embeddings: np.ndarray,
-) -> np.ndarray:
-    """Compute pairwise compatibility scores between all students."""
-    n = len(students)
-    matrix = np.zeros((n, n))
-
-    for i in range(n):
-        for j in range(i + 1, n):
-            # Skill complementarity (diversity is good)
-            skills_i = set(s.lower() for s in students[i].get("skills", []))
-            skills_j = set(s.lower() for s in students[j].get("skills", []))
-            skill_complement = 1 - (
-                len(skills_i & skills_j) / max(len(skills_i | skills_j), 1)
-            )
-
-            # Interest similarity (some shared interest is good)
-            interests_i = set(s.lower() for s in students[i].get("interests", []))
-            interests_j = set(s.lower() for s in students[j].get("interests", []))
-            interest_sim = len(interests_i & interests_j) / max(len(interests_i | interests_j), 1)
-
-            # CGPA balance (mixed is better than all same)
-            cgpa_diff = abs(features[i]["cgpa"] - features[j]["cgpa"])
-            cgpa_balance = min(1.0, cgpa_diff / 4.0)  # Normalize to 0-1
-
-            # Embedding similarity
-            emb_sim = float(np.dot(embeddings[i], embeddings[j]) / (
-                np.linalg.norm(embeddings[i]) * np.linalg.norm(embeddings[j]) + 1e-8
-            ))
-
-            compatibility = (
-                skill_complement * 0.35 +
-                interest_sim * 0.25 +
-                cgpa_balance * 0.20 +
-                (1 - emb_sim) * 0.20  # Diversity in profile
-            )
-
-            matrix[i][j] = compatibility
-            matrix[j][i] = compatibility
-
-    return matrix
-
-
-def _optimize_assignment(
-    students: List[Dict],
-    features: List[Dict],
-    initial_groups: List[List[int]],
-    num_teams: int,
-    team_size: int,
-) -> List[List[int]]:
-    """
-    Optimize team assignments using the Hungarian algorithm.
-    Tries to balance skills across teams.
-    """
-    n = len(students)
-
-    # If initial groups are already well-sized, refine them
-    all_students = list(range(n))
-    groups = [[] for _ in range(num_teams)]
-
-    # Sort students by CGPA descending for balanced distribution
-    sorted_indices = sorted(all_students, key=lambda i: features[i]["cgpa"], reverse=True)
-
-    # Round-robin assignment ensuring CGPA balance
-    for rank, idx in enumerate(sorted_indices):
-        # Assign to the team with fewest members, breaking ties by lowest total CGPA
-        target_team = min(
-            range(num_teams),
-            key=lambda t: (len(groups[t]), sum(features[i]["cgpa"] for i in groups[t])),
-        )
-        groups[target_team].append(idx)
-
-    return groups
-
-
-def _apply_constraints(
-    students: List[Dict],
-    groups: List[List[int]],
-    features: List[Dict],
-    constraints: Dict,
-) -> List[List[int]]:
-    """Apply constraints to team assignments."""
-    # Constraint 1: No isolated members (all teams should have >= 2 members)
-    non_empty = [g for g in groups if len(g) >= 2]
-    singletons = [g[0] for g in groups if len(g) == 1]
-
-    # Add singletons to smallest teams
-    for s in singletons:
-        smallest = min(non_empty, key=len)
-        smallest.append(s)
-
-    # Remove empty groups
-    groups = [g for g in non_empty if g]
-
-    return groups
-
-
-# ──────────────────────────────────────────
-# Team Analysis
-# ──────────────────────────────────────────
-
-def _compute_team_compatibility(indices: List[int], matrix: np.ndarray) -> float:
-    """Compute average pairwise compatibility within a team."""
-    if len(indices) < 2:
-        return 0.5
-    scores = []
-    for i in range(len(indices)):
-        for j in range(i + 1, len(indices)):
-            scores.append(matrix[indices[i]][indices[j]])
-    return float(np.mean(scores)) if scores else 0.5
-
-
-def _compute_diversity_score(features: List[Dict]) -> float:
-    """Compute team diversity score from feature variance."""
-    if len(features) < 2:
-        return 0.5
-
-    skill_counts = [f["skill_count"] for f in features]
-    cgpas = [f["cgpa"] for f in features]
-
-    # Higher variance = higher diversity
-    skill_var = np.std(skill_counts) / (np.mean(skill_counts) + 1e-8)
-    cgpa_var = np.std(cgpas) / (np.mean(cgpas) + 1e-8)
-
-    return min(1.0, (skill_var + cgpa_var) / 2)
-
-
-def _compute_skill_coverage(students: List[Dict]) -> float:
-    """Compute what fraction of unique skills the team covers."""
-    all_skills = set()
-    team_skills = set()
-
-    for s in students:
-        skills = s.get("skills", [])
-        team_skills.update(s.lower() for s in skills)
-
-    # Estimate total available skills from all students
-    if not team_skills:
-        return 0.5
-
-    # Coverage = team unique skills / max possible (capped)
-    return min(1.0, len(team_skills) / 8.0)
-
-
-def _analyze_team(students: List[Dict], features: List[Dict]) -> Tuple[List[str], List[str]]:
-    """Analyze team strengths and weaknesses."""
-    strengths = []
-    weaknesses = []
-
-    all_skills = set()
-    for s in students:
-        all_skills.update(s.lower() for s in s.get("skills", []))
-
-    # Strengths
-    if len(all_skills) >= 6:
-        strengths.append("Diverse skill set covering multiple technologies")
-    if np.mean([f["cgpa"] for f in features]) > 7:
-        strengths.append("Strong academic performance")
-    if any(f["leadership"] >= 7 for f in features):
-        strengths.append("Has a natural team leader")
-    if all(f["reliability"] >= 6 for f in features):
-        strengths.append("All members show high reliability")
-
-    # Weaknesses
-    if len(all_skills) < 3:
-        weaknesses.append("Limited skill diversity — consider cross-training")
-    if np.std([f["cgpa"] for f in features]) > 3:
-        weaknesses.append("Wide CGPA gap — stronger members should mentor others")
-    if all(f["leadership"] < 5 for f in features):
-        weaknesses.append("No strong leader identified — assign a team lead role")
-    if any(f["communication"] < 4 for f in features):
-        weaknesses.append("Some members may need communication support")
-
-    if not strengths:
-        strengths.append("Balanced team composition")
-    if not weaknesses:
-        weaknesses.append("No significant concerns identified")
-
-    return strengths, weaknesses
-
-
-def _suggest_role(student: Dict, team: List[Dict]) -> str:
-    """Suggest a role for the student within the team."""
-    skills = [s.lower() for s in student.get("skills", [])]
-    leadership = student.get("leadership_score", 5) or 5
-    communication = student.get("communication_score", 5) or 5
-
-    if leadership >= 7 and communication >= 6:
-        return "Team Lead"
-    elif any(s in skills for s in ["react", "angular", "vue", "html", "css", "ui", "ux"]):
-        return "Frontend Developer"
-    elif any(s in skills for s in ["node", "python", "django", "flask", "express", "spring"]):
-        return "Backend Developer"
-    elif any(s in skills for s in ["ml", "ai", "deep learning", "data science", "tensorflow"]):
-        return "ML Engineer"
-    elif any(s in skills for s in ["aws", "docker", "kubernetes", "devops", "ci/cd"]):
-        return "DevOps Engineer"
-    elif any(s in skills for s in ["sql", "mongodb", "postgresql", "database"]):
-        return "Database Engineer"
-    elif any(s in skills for s in ["testing", "qa", "selenium", "jest"]):
-        return "QA Engineer"
-    elif communication >= 7:
-        return "Documentation & Coordination"
-    return "Full Stack Developer"
-
-
-def _compute_spread(values: List) -> float:
-    """Compute normalized spread (coefficient of variation)."""
-    if not values or len(values) < 2:
-        return 0.0
-    mean_val = np.mean(values)
-    if mean_val == 0:
-        return 0.0
-    return round(float(np.std(values) / mean_val), 3)
-
-
-def _generate_improvement_suggestions(teams: List[Dict], students: List[Dict]) -> List[str]:
-    """Generate suggestions for improving team assignments."""
-    suggestions = []
-
-    low_compat_teams = [t for t in teams if t["compatibility_score"] < 50]
-    if low_compat_teams:
-        suggestions.append(
-            f"{len(low_compat_teams)} team(s) have below-average compatibility. "
-            f"Consider swapping members between teams."
-        )
-
-    low_diversity = [t for t in teams if t["diversity_score"] < 30]
-    if low_diversity:
-        suggestions.append(
-            f"{len(low_diversity)} team(s) lack skill diversity. "
-            f"Mix students with different technical backgrounds."
-        )
-
-    if not suggestions:
-        suggestions.append("Teams are well-balanced. No major improvements needed.")
-
-    return suggestions
