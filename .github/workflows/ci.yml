@@ -9,20 +9,63 @@ on:
 jobs:
   backend-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: gateowner
+          POSTGRES_PASSWORD: gate-ci-local
+          POSTGRES_DB: gate_governance
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      NODE_ENV: test
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: gate_governance
+      DB_USER: gateowner
+      DB_PASS: gate-ci-local
+      JWT_SECRET: gate-ci-access-only
+      JWT_REFRESH_SECRET: gate-ci-refresh-only
+      GOVERNANCE_TEST_DB: 1
     defaults:
       run:
         working-directory: ./backend
     steps:
     - uses: actions/checkout@v4
-    - name: Use Node.js 20.x
+    - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
-        node-version: 20.x
+        node-version: 24.x
         cache: 'npm'
         cache-dependency-path: './backend/package-lock.json'
     - run: npm ci
     - run: npm run lint
-    - run: npm test
+    - run: npm run db:bootstrap
+    - run: npx --no-install sequelize-cli db:migrate:undo
+    - run: npm run db:bootstrap
+    - run: npm ci --prefix ../frontend
+    - run: npm run build --prefix ../frontend
+      env:
+        NODE_ENV: production
+        NEXT_PUBLIC_API_URL: http://localhost:55039/api
+    - run: npx --no-install playwright install --with-deps chromium
+    - run: node src/scripts/verifyWorkspace.js
+    - name: Measure mixed institutional read and write traffic
+      run: node src/scripts/loadWorkspace.js
+    - name: Verify academic API against PostgreSQL
+      run: npx --no-install jest --no-coverage --runInBand __tests__/governance.integration.test.js
+    - name: Rehearse logical backup and recovery
+      env:
+        PGPASSWORD: gate-ci-local
+        RESTORE_DB_NAME: gate_restored
+        RESTORE_DB_PORT: 5432
+      run: |
+        pg_dump -h localhost -U gateowner -Fc gate_governance -f "$RUNNER_TEMP/governance.dump"
+        createdb -h localhost -U gateowner gate_restored
+        pg_restore -h localhost -U gateowner --exit-on-error --single-transaction -d gate_restored "$RUNNER_TEMP/governance.dump"
+        node src/scripts/compareRecovery.js
+    - run: npm test -- --runInBand
 
   frontend-test:
     runs-on: ubuntu-latest
@@ -31,10 +74,10 @@ jobs:
         working-directory: ./frontend
     steps:
     - uses: actions/checkout@v4
-    - name: Use Node.js 20.x
+    - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
-        node-version: 20.x
+        node-version: 24.x
         cache: 'npm'
         cache-dependency-path: './frontend/package-lock.json'
     - run: npm ci

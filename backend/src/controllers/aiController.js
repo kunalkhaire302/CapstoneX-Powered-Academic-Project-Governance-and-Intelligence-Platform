@@ -196,7 +196,7 @@ const listRiskScores = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-const checkDetailedHealth = async (req, res, next) => {
+const checkDetailedHealth = async (req, res) => {
   try {
     const response = await axios.get(`${AI_SERVICE_URL}/api/ai/health/detailed`, {
       headers: { 'x-internal-token': process.env.AI_INTERNAL_SECRET }

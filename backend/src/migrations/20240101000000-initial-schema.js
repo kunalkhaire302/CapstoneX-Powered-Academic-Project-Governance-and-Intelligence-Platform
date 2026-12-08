@@ -13,7 +13,7 @@ module.exports = {
     if (definitions.some(([, name]) => tables.includes(name))) {
       for (const [, name, body] of definitions) {
         const existing = await queryInterface.describeTable(name);
-        for (const [, column] of body.matchAll(/^  "(\w+)"/gm)) {
+        for (const [, column] of body.matchAll(/^ {2}"(\w+)"/gm)) {
           if (!existing[column]) throw new Error(`Incomplete legacy schema: ${name}.${column}`);
         }
       }

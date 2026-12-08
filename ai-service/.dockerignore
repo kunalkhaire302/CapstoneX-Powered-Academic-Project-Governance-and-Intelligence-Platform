@@ -1,0 +1,9 @@
+node_modules
+.next
+.env
+.env.*
+logs
+coverage
+__pycache__
+.pytest_cache
+.venv

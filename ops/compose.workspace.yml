@@ -1,0 +1,58 @@
+services:
+  database:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${WORKSPACE_DB:?}
+      POSTGRES_USER: capstonex
+      POSTGRES_PASSWORD: ${WORKSPACE_DB_PASSWORD:?}
+    volumes:
+      - academic_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U capstonex"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: ../backend
+    environment: &db
+      DB_NAME: ${WORKSPACE_DB:?}
+      DB_USER: capstonex
+      DB_HOST: database
+      DB_PASS: ${WORKSPACE_DB_PASSWORD:?}
+      DB_SSL_MODE: disable
+    command: ["node", "src/scripts/bootstrapDatabase.js"]
+    depends_on:
+      database: {condition: service_healthy}
+  provision:
+    profiles: [demo]
+    build: ../backend
+    environment:
+      <<: *db
+      CAPSTONEX_LOCAL_DEMO: "1"
+      DEMO_PASSWORD: ${WORKSPACE_LOGIN_PASSWORD:-}
+    command: ["node", "src/scripts/provisionDemo.js"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  api:
+    build: ../backend
+    environment:
+      <<: *db
+      NODE_ENV: production
+      JWT_SECRET: ${WORKSPACE_ACCESS_SECRET:?}
+      JWT_REFRESH_SECRET: ${WORKSPACE_REFRESH_SECRET:?}
+      FRONTEND_URL: http://localhost:${WORKSPACE_WEB_PORT:?}
+      METRICS_TOKEN: ${WORKSPACE_METRICS_TOKEN:?}
+      AGENT_WORKER_MODE: external
+    command: ["node", "src/app.js"]
+    ports: ["127.0.0.1:${WORKSPACE_API_PORT:?}:5000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  web:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${WORKSPACE_API_PORT:?}/api
+    ports: ["127.0.0.1:${WORKSPACE_WEB_PORT:?}:3000"]
+    depends_on: [api]
+volumes:
+  academic_data: {}

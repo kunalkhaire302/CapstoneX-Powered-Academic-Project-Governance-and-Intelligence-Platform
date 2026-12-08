@@ -65,11 +65,7 @@ module.exports = {
     await queryInterface.bulkUpdate('groups', { topic_id: topicIds[1] }, { institution_id: institutionId, id: groupIds[2] });
   },
 
-  async down(queryInterface) {
-    await queryInterface.bulkDelete('group_members', null, {});
-    await queryInterface.bulkDelete('topics', null, {});
-    await queryInterface.bulkDelete('groups', null, {});
-    await queryInterface.bulkDelete('users', null, {});
-    await queryInterface.bulkDelete('institutions', null, {});
+  async down() {
+    throw new Error('Demo fixtures share academic tables. Dispose of the dedicated demo database to remove them.');
   },
 };

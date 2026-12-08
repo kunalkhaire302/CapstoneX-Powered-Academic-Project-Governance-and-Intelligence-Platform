@@ -28,6 +28,7 @@ async def health() -> dict:
     return {
         "status": "healthy",
         "service": "capstonex-agent-runtime",
+        "revision": os.getenv("RENDER_GIT_COMMIT"),
         "mode": os.getenv("LLM_PROVIDER", "fallback"),
     }
 

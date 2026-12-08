@@ -94,7 +94,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/ready', async (_req, res) => {
   try {
     await sequelize.authenticate();
-    res.json({ status: 'ready', service: 'capstonex-backend' });
+    res.json({ status: 'ready', service: 'capstonex-backend', revision: process.env.RENDER_GIT_COMMIT || null });
   } catch {
     res.status(503).json({ status: 'unavailable', service: 'capstonex-backend' });
   }

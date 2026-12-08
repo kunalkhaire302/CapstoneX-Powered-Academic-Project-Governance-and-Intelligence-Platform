@@ -251,9 +251,12 @@ run('academic governance with PostgreSQL and signed sessions', () => {
   });
 
   test('metrics require a scrape credential and traces correlate with API responses',async()=>{
+    const previousRevision=process.env.RENDER_GIT_COMMIT;
+    process.env.RENDER_GIT_COMMIT='a'.repeat(40);
     const previous=process.env.METRICS_TOKEN;
     process.env.METRICS_TOKEN=tag;
     try{
+      expect((await http(app).get('/api/ready')).body.revision).toBe('a'.repeat(40));
       const trace='a'.repeat(32);
       const health=await http(app).get('/api/health').set('traceparent','00-'+trace+'-'+'b'.repeat(16)+'-01');
       expect(health.headers.traceparent.split('-')[1]).toBe(trace);
@@ -262,7 +265,10 @@ run('academic governance with PostgreSQL and signed sessions', () => {
       const measured=await http(app).get('/metrics').set('Authorization','Bearer '+tag);
       expect(measured.status).toBe(200);
       expect(measured.text).toContain('capstonex_http_duration_seconds_count');
-    }finally{if(previous===undefined)delete process.env.METRICS_TOKEN;else process.env.METRICS_TOKEN=previous;}
+    }finally{
+      if(previous===undefined)delete process.env.METRICS_TOKEN;else process.env.METRICS_TOKEN=previous;
+      if(previousRevision===undefined)delete process.env.RENDER_GIT_COMMIT;else process.env.RENDER_GIT_COMMIT=previousRevision;
+    }
   });
 
   test('team policy snapshots apply to future groups within one institution',async()=>{
@@ -276,6 +282,16 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     await change({minimum:3,default_capacity:4});
     expect((await api('post','/groups/'+team.id+'/lock',member)).status).toBe(200);
     expect((await models.Group.findByPk(group.id)).min_members).toBe(2);
+  });
+
+  test('profile edits persist for the authenticated identity and exclude discarded fields from audit',async()=>{
+    const bio='Academic project reviewer.';
+    expect((await api('put','/users/profile',mentor).send({bio,id:outsider.id})).status).toBe(200);
+    expect((await api('get','/auth/profile',mentor)).body.user.bio).toBe(bio);
+    expect((await api('get','/auth/profile',outsider)).body.user.bio).toBeNull();
+    const audit=await models.AuditLog.findOne({where:{user_id:mentor.id,action:'user.profile_updated'}});
+    expect(audit.metadata_json).toEqual({fields:['bio']});
+    expect((await api('put','/users/profile',mentor).send({bio:'x'.repeat(2001)})).status).toBe(400);
   });
 
   test('deactivation, reactivation and logout invalidate older local credentials', async () => {

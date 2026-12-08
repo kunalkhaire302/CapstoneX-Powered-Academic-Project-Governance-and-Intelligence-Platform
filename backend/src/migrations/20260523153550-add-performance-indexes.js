@@ -1,7 +1,7 @@
 'use strict';
 
 module.exports = {
-  async up (queryInterface, Sequelize) {
+  async up (queryInterface) {
     /**
      * Add indexes to frequently queried fields for performance optimization
      */
@@ -56,7 +56,7 @@ module.exports = {
     await queryInterface.addIndex('recommendation_history', ['student_id'], { name: 'recommendation_history_student_id_idx' });
   },
 
-  async down (queryInterface, Sequelize) {
+  async down (queryInterface) {
     /**
      * Remove indexes on rollback
      */
