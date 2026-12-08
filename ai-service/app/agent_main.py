@@ -19,6 +19,9 @@ logging.basicConfig(
 
 app = FastAPI(title="CapstoneX Agent Runtime", version="1.0.0")
 
+from app.core.tracing import trace_request
+app.middleware("http")(trace_request)
+
 
 @app.get("/api/ai/health")
 async def health() -> dict:

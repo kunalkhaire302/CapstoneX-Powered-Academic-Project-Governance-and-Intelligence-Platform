@@ -5,14 +5,14 @@ const logger = require('../utils/logger');
  * Catches all errors thrown in route handlers and services.
  */
 const errorHandler = (err, req, res, _next) => {
-  // Log the full error for debugging
-  logger.error(`${err.name || 'Error'}: ${err.message}`, {
-    path: req.originalUrl,
-    method: req.method,
-    ip: req.ip,
-    stack: err.stack,
+  logger.error('http.error', {
+    name: err.name || 'Error', code: err.parent?.code || err.code,
+    route: req.route?.path, method: req.method, request_id: req.id,
   });
 
+  if (err.parent?.code === '23514') {
+    return res.status(409).json({ error: 'This change conflicts with an academic record constraint.', requestId: req.id });
+  }
   // Sequelize validation errors
   if (err.name === 'SequelizeValidationError') {
     const errors = err.errors.map((e) => ({

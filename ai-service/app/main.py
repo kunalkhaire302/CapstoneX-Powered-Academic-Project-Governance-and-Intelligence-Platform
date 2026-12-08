@@ -95,6 +95,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from app.core.tracing import trace_request
+app.middleware("http")(trace_request)
+
 # CORS
 app.add_middleware(
     CORSMiddleware,
