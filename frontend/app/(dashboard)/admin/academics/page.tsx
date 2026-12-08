@@ -12,7 +12,7 @@ type Person = Item & { role: string; mentor_capacity: number | null };
 type Group = Item & { status: string; mentor_id: string | null };
 type Enrollment = { student_id: string; cohort_id: string; name: string };
 type Deadline = { group_id: string; week_number: number; due_at: string };
-type Catalogue = { units: Unit[]; enrollments: Enrollment[]; deadlines: Deadline[] };
+type Catalogue = { team_policy:{minimum:number;default_capacity:number}; assignments: {id:string;mentor:string;unit:string}[]; units: Unit[]; enrollments: Enrollment[]; deadlines: Deadline[] };
 const parents: Record<string,string | null> = { campus:null, department:'campus', program:'department', term:null, cohort:'program' };
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base';
 function Choice({label,name,items}:{label:string;name:string;items:Item[]}) {
@@ -28,9 +28,10 @@ async function allPages<T>(path:string):Promise<T[]> {
   }
 }
 export default function Academics() {
-  const [catalogue,setCatalogue]=useState<Catalogue>({units:[],enrollments:[],deadlines:[]});
+  const [catalogue,setCatalogue]=useState<Catalogue>({team_policy:{minimum:2,default_capacity:4},assignments:[],units:[],enrollments:[],deadlines:[]});
   const [users,setUsers]=useState<Person[]>([]);
   const [groups,setGroups]=useState<Group[]>([]);
+  const [invitation,setInvitation]=useState('');
   const [kind,setKind]=useState('campus');
   const [loading,setLoading]=useState(true);
   const [pending,setPending]=useState(false);
@@ -72,6 +73,24 @@ export default function Academics() {
         <Choice label="Cohort" name="cohort_id" items={units.filter(u=>u.kind==='cohort')}/>
         <div><Button disabled={pending}>Enroll student</Button></div></form>
         {catalogue.enrollments.map(e=><p key={e.student_id} className="mt-3">{e.name} · {findName(e.cohort_id)}</p>)}</Card></div>
+      <Card><h2 className="font-semibold">Team formation policy</h2><p>Changes apply to newly created teams.</p>
+        <form key={catalogue.team_policy.minimum+'-'+catalogue.team_policy.default_capacity} className={formStyle} onSubmit={e=>submit(e,f=>api.put('/academic/team-policy',{minimum:Number(f.get('minimum')),default_capacity:Number(f.get('capacity'))}),'Team policy saved.')}>
+          <label>Minimum accepted members<input className={field} type="number" min={1} max={10} required name="minimum" defaultValue={catalogue.team_policy.minimum}/></label>
+          <label>Default team capacity<input className={field} type="number" min={1} max={10} required name="capacity" defaultValue={catalogue.team_policy.default_capacity}/></label>
+          <div><Button disabled={pending}>Save team policy</Button></div></form></Card>
+      <Card><h2 className="font-semibold">Invite a student to the institution</h2>
+        <form className={formStyle} onSubmit={e=>submit(e,async f=>{setInvitation('');const {data}=await api.post('/academic/invitations',{email:f.get('email')});setInvitation(data.code);},'Invitation created.')}>
+          <label>Student sign-in email<input className={field} name="email" type="email" required/></label><div><Button disabled={pending}>Create invitation</Button></div></form>
+        {invitation&&<div className="mt-3"><p>Send this code privately to the student. It expires in 24 hours.</p>
+          <label>Enrollment code<input readOnly className={field} value={invitation}/></label>
+          <Button variant="ghost" onClick={()=>setInvitation('')}>Hide code</Button></div>}</Card>
+      <Card><h2 className="font-semibold">Proposal review permissions</h2>
+        <form className={formStyle} onSubmit={e=>submit(e,f=>api.post('/academic/review-assignments',Object.fromEntries(f)),'Review permission granted.')}>
+          <Choice label="Proposal reviewer" name="mentor_id" items={mentors}/>
+          <Choice label="Academic scope" name="unit_id" items={units.map(u=>({...u,name:u.name+' · '+u.kind}))}/>
+          <div><Button disabled={pending}>Grant review permission</Button></div></form>
+        {catalogue.assignments.map(a=><form key={a.id} className="mt-3 flex items-center gap-3" onSubmit={e=>submit(e,()=>api.delete('/academic/review-assignments/'+a.id),'Review permission revoked.')}>
+          <span>{a.mentor} · {a.unit}</span><Button variant="secondary" disabled={pending} aria-label={'Revoke '+a.mentor+' review permission for '+a.unit}>Revoke</Button></form>)}</Card>
       <Card><h2 className="font-semibold">Assessment rubric</h2>
         <form className={formStyle} onSubmit={e=>submit(e,f=>api.post('/assessment/rubrics',{name:f.get('rubric'),criteria:criteria.map(c=>({...c,maximum:Number(c.maximum)}))}),'Rubric version saved.')}>
           <label>Rubric name<input className={field} name="rubric" required minLength={2} maxLength={120}/></label>

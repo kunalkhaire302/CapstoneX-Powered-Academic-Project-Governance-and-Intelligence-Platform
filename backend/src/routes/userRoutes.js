@@ -1,5 +1,4 @@
 const router = require('express').Router();
-const multer = require('multer');
 const { listUsers, getUser, updateUser, deleteUser, bulkImport, updateProfile, adminCreateUser } = require('../controllers/userController');
 const { getStudentDashboard } = require('../controllers/dashboardController');
 const { verifyToken } = require('../middleware/auth');

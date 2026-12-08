@@ -2,7 +2,7 @@
 
 import { useState, useEffect, createContext, useContext } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import api from '@/lib/api';
+import api, { setStoredAccessToken } from '@/lib/api';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { UserProfile } from '../ui/SettingsModal';
@@ -30,6 +30,9 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isEntering, setIsEntering] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(false);
+  const [needsInstitution,setNeedsInstitution]=useState(false);
+  const [enrollmentError,setEnrollmentError]=useState('');
+  const [joining,setJoining]=useState(false);
   const pathname = usePathname();
   const router = useRouter();
   
@@ -82,6 +85,7 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
       if (!['student', 'mentor', 'admin'].includes(data.user?.role)) throw new Error('Invalid role');
       localStorage.setItem('user', JSON.stringify(data.user));
       if (data.user.role !== role) { router.replace(`/${data.user.role}`); return; }
+      setNeedsInstitution(!data.user.institution_id);
       setIsAuthorized(true);
     }).catch(() => {
       if (!cancelled) router.replace('/login');
@@ -100,6 +104,21 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
   }, [pathname]);
 
   if (!isAuthorized) return <AppLoader label="Verifying workspace access" />;
+
+  if (needsInstitution) return <main className="mx-auto max-w-lg space-y-4 p-6">
+    <h1 className="text-2xl font-semibold">Join your institution</h1>
+    <p>Ask your academic administrator for an enrollment code issued to your sign-in email.</p>
+    <form className="grid gap-3" onSubmit={async event=>{
+      event.preventDefault();const code=new FormData(event.currentTarget).get('code');
+      setJoining(true);setEnrollmentError('');
+      try{await api.post('/auth/enroll',{code});setStoredAccessToken(null);localStorage.removeItem('user');router.replace('/login');}
+      catch{setEnrollmentError('Check the invitation and your sign-in email with your academic administrator.');}
+      finally{setJoining(false);}
+    }}><label>Enrollment code<input name="code" required pattern="[a-fA-F0-9]{64}" className="block w-full rounded border p-2"/></label>
+      {enrollmentError&&<p role="alert">{enrollmentError}</p>}
+      <button disabled={joining} className="rounded bg-slate-900 p-2 text-white">Join and sign in again</button></form>
+    <a href="/login" className="underline">Return to sign in</a>
+  </main>;
 
   return (
     <div className="min-h-screen w-full overflow-hidden flex bg-cx-bg text-cx-text font-body selection:bg-brand-200 selection:text-brand-900">

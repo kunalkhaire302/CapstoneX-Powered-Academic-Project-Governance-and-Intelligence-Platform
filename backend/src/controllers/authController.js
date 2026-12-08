@@ -28,6 +28,7 @@ const register = async (req, res, next) => {
       passwordHash = await bcrypt.hash(password, 12);
     }
 
+    if (req.user?.role === 'admin' && !req.user.institution_id) return res.status(403).json({error:'Institution assignment required.'});
     const isPrivilegedRegistration = req.user?.role === 'admin' && ['mentor', 'admin'].includes(role);
     const user = await User.create({
       name,

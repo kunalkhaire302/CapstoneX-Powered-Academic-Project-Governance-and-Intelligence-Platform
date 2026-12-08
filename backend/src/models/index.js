@@ -53,6 +53,7 @@ const Group = sequelize.define('groups', {
     defaultValue: 'forming',
   },
   max_members: { type: DataTypes.INTEGER, defaultValue: 4 },
+  min_members: { type: DataTypes.INTEGER, allowNull:false, defaultValue:2 },
 });
 
 const GroupMember = sequelize.define('group_members', {

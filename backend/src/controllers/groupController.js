@@ -52,10 +52,13 @@ const createGroup = async (req, res, next) => {
     const group = await sequelize.transaction(async transaction => {
       await availableStudent(req.user.id, req.user, transaction, true);
       const [enrollments] = await sequelize.query('SELECT cohort_id FROM cohort_enrollments WHERE student_id=:student', { replacements: { student:req.user.id }, transaction });
+      const policy=await require('../services/teamPolicy').forInstitution(req.user.institution_id,transaction);
+      const capacity=max_members ?? policy.default_capacity;
+      if(capacity<policy.minimum) reject(400,'Capacity is below the institutional team minimum.');
       const created = await Group.create({
         cohort_id: enrollments[0]?.cohort_id || null,
         name, join_code, ...institutionScope(req.user), department: department || req.user.department,
-        batch_year: batch_year || new Date().getFullYear(), max_members: max_members || 4, status: 'forming',
+        batch_year: batch_year || new Date().getFullYear(), min_members:policy.minimum, max_members:capacity, status: 'forming',
       }, { transaction });
       await GroupMember.create({ group_id: created.id, student_id: req.user.id,
         role_in_group: 'leader', status: 'accepted' }, { transaction });
@@ -244,7 +247,7 @@ const lockGroup = async (req, res, next) => {
         where: { group_id, student_id: req.user.id, role_in_group: 'leader', status: 'accepted' }, transaction,
       })) reject(403, 'Only the leader can lock the group.');
       const count = await GroupMember.count({ where: { group_id, status: 'accepted' }, transaction });
-      if (count < 2) reject(400, 'Group must have at least two accepted members.');
+      if (count < target.min_members) reject(400, 'Group needs '+target.min_members+' accepted members.');
       await GroupMember.update({ status: 'rejected' }, { where: { group_id, status: 'pending' }, transaction });
       return target.update({ status: 'pending_approval' }, { transaction });
     });

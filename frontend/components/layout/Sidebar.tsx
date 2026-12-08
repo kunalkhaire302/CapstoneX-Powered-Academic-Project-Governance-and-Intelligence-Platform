@@ -50,6 +50,7 @@ const roleNavItems: Record<string, NavItem[]> = {
     { label: 'Project workspace', href: '/mentor/workspace', icon: <BookOpen /> },
     { label: 'Dashboard', href: '/mentor', icon: <LayoutDashboard /> },
     { label: 'Groups', href: '/mentor/groups', icon: <Users /> },
+    { label: 'Proposal review', href: '/mentor/review-inbox', icon: <FileText /> },
     { label: 'Logbook Review', href: '/mentor/logbook-review', icon: <BookOpen /> },
     { label: 'Evaluations', href: '/mentor/evaluations', icon: <FileText /> },
     { label: 'Schedule', href: '/mentor/schedule', icon: <Calendar /> },

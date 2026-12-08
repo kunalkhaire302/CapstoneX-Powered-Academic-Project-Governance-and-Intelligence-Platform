@@ -63,7 +63,7 @@ function review(approved) {
         const row = await Topic.findByPk(req.params.id, { transaction });
         if (!row) deny(404, 'Topic not found.');
         const group = await lockGroup(req.user, row.group_id, transaction);
-        if (req.user.role !== 'admin' && group.mentor_id !== req.user.id) deny(403, 'Mentor assignment required.');
+        if (!await require('../services/proposalReview').permitted(req.user,group,transaction)) deny(403, 'Review assignment required.');
         await row.reload({ transaction });
         if (group.topic_id || group.status !== 'topics_submitted' || !['submitted','pending'].includes(row.status)) {
           deny(409, 'The proposal is no longer awaiting review.');

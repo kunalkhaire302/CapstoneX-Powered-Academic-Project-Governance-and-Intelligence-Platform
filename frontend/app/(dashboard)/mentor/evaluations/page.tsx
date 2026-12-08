@@ -104,7 +104,7 @@ export default function MentorEvaluationsPage() {
               ) : (
                 evaluations.map(ev => (
                   <tr key={ev.id} className="border-b border-border last:border-0 hover:bg-surface transition-colors">
-                    <td className="py-3 px-4 font-medium text-thunder">{ev.Group?.name || 'Unknown'}</td>
+                    <td className="py-3 px-4 font-medium text-thunder">{ev.group?.name || 'Unknown'}</td>
                     <td className="py-3 px-4 text-slate">{ev.evaluated_student?.name || 'Group Evaluation'}</td>
                     <td className="py-3 px-4 text-slate">{ev.type?.replace('_', ' ')}</td>
                     <td className="py-3 px-4 font-medium text-brand">{ev.total_score}/{ev.max_score}</td>
@@ -127,11 +127,11 @@ export default function MentorEvaluationsPage() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-thunder mb-1">Select Group</label>
+                <label htmlFor="evaluation-group" className="block text-sm font-medium text-thunder mb-1">Select Group</label>
                 <select 
                   required
                   className="w-full px-3 py-2 border border-border rounded-lg text-sm"
-                  value={formData.group_id}
+                  id="evaluation-group" value={formData.group_id}
                   onChange={e => setFormData({ ...formData, group_id: e.target.value })}
                 >
                   <option value="">-- Choose Group --</option>
@@ -142,11 +142,11 @@ export default function MentorEvaluationsPage() {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-thunder mb-1">Evaluation Type</label>
+                <label htmlFor="evaluation-type" className="block text-sm font-medium text-thunder mb-1">Evaluation Type</label>
                 <select 
                   required
                   className="w-full px-3 py-2 border border-border rounded-lg text-sm"
-                  value={formData.type}
+                  id="evaluation-type" value={formData.type}
                   onChange={e => setFormData({ ...formData, type: e.target.value })}
                 >
                   <option value="mid_term">Mid-Term</option>

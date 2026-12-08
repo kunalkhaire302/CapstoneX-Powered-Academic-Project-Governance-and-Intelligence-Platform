@@ -49,6 +49,9 @@ const verifyToken = async (req, res, next) => {
     }
     if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated.' });
     const { id, email, role, name, department, institution_id } = user;
+    if (!institution_id && req.baseUrl !== '/api/auth') {
+      return res.status(403).json({ code:'INSTITUTION_REQUIRED', error:'Join your institution before opening the workspace.' });
+    }
     req.user = { id, email, role, name, department, institution_id };
     next();
   } catch (error) {

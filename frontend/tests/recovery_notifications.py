@@ -1,9 +1,10 @@
 """Browser regressions with a mock API; never mutates live accounts."""
 import json
+import os
 from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = p.chromium.launch(headless=True, executable_path=os.getenv("CHROMIUM_PATH"))
     page = browser.new_page(viewport={"width": 390, "height": 844})
     requests = []
     def api(route):
@@ -15,15 +16,15 @@ with sync_playwright() as p:
         requests.append(request)
         payload = {}
         if request.url.endswith('/auth/profile'):
-            payload = {"user": {"id": "test-student", "name": "Test Student", "role": "student", "email": "student@example.test"}}
+            payload = {"user": {"id": "test-student", "name": "Test Student", "role": "student", "institution_id": "fixture-institution", "email": "student@example.test"}}
         elif '/notifications' in request.url and request.method == 'GET':
             payload = {"data": [{"id": "notice-1", "title": "Proposal reviewed", "body": "Read your mentor feedback.", "type": "feedback", "read": False}]}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(payload), headers=headers)
     page.route('**/api/**', api)
     page.goto('http://localhost:3100/reset-password?token=' + 'a' * 64)
     page.wait_for_load_state('networkidle')
-    page.get_by_label('New password', exact=True).fill('SyntheticOnly123')
-    page.get_by_label('Confirm password', exact=True).fill('SyntheticOnly123')
+    page.locator('#new-password').fill('SyntheticOnly123')
+    page.locator('#confirm-password').fill('SyntheticOnly123')
     page.get_by_role('button', name='Update password securely').click()
     expect(page.get_by_text('Password updated.', exact=True)).to_be_visible()
     reset = next(r for r in requests if r.url.endswith('/auth/reset-password'))

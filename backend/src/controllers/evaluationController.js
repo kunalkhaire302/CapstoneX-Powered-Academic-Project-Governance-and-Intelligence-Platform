@@ -13,6 +13,7 @@ const createEvaluation = async (req, res, next) => {
         transaction, lock: transaction.LOCK.UPDATE });
       if (!group) throw Object.assign(new Error('Assigned group not found.'), { statusCode: 404 });
       if (group.status === 'archived') throw Object.assign(new Error('Project has been archived.'), { statusCode:409 });
+      if (type === 'final' && group.status !== 'project_active') throw Object.assign(new Error('Approve the project before final evaluation.'), {statusCode:409});
       if (student_id && !await GroupMember.findOne({ where: { group_id, student_id, status: 'accepted' }, transaction })) {
         throw Object.assign(new Error('Evaluation requires an accepted group member.'), { statusCode: 400 });
       }

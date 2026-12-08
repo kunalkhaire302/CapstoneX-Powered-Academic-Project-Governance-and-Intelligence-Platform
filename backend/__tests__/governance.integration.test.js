@@ -53,6 +53,7 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect((await api('post',`/groups/${group.id}/allocate-mentor`,mentor).send({ mentor_id: mentor.id })).status).toBe(403);
     expect((await api('post',`/groups/${group.id}/allocate-mentor`,admin).send({ mentor_id: mentor.id })).status).toBe(200);
     expect((await api('put',`/topics/${topics[0].id}/approve`,otherAdmin)).status).toBe(404);
+    expect((await api('post','/evaluations',mentor).send({group_id:group.id,type:'final',total_score:3,max_score:5})).status).toBe(409);
     const revision = await api('put',`/topics/${topics[0].id}/reject`,mentor).send({reason:'Explain validation.',request_revision:true});
     expect(revision.body.topic.status).toBe('revision_requested');
     const revised={title:'Revised proposal',abstract:'Document a validation method and review the results.'};
@@ -117,6 +118,25 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect(created.body.group.cohort_id).toBe(cohort.body.unit.id);
     expect((await api('get','/academic',otherAdmin)).body.units).toHaveLength(0);
     expect((await api('get',`/groups/${created.body.group.id}/workspace`,mentor)).status).toBe(404);
+    const groupId=created.body.group.id;
+    const grant={mentor_id:mentor.id,unit_id:campus.body.unit.id};
+    await models.Group.update({status:'topics_submitted'},{where:{id:groupId}});
+    const proposal=await models.Topic.create({group_id:groupId,title:'Delegated review',abstract:'Assess community outcomes.',status:'submitted'});
+    const inbox=()=>api('get','/topics/review-inbox',mentor);
+    const decision=()=>api('put','/topics/'+proposal.id+'/approve',mentor);
+    expect((await inbox()).body.data.map(t=>t.id)).not.toContain(proposal.id);
+    expect((await api('post','/academic/review-assignments',otherAdmin).send(grant)).status).toBe(404);
+    const grantReview=()=>api('post','/academic/review-assignments',admin).send(grant);
+    const assigned=await grantReview();
+    expect(assigned.status).toBe(201);
+    expect((await inbox()).body.data.map(t=>t.id)).toContain(proposal.id);
+    expect((await api('get','/groups/'+groupId+'/workspace',mentor)).status).toBe(404);
+    const revoke='/academic/review-assignments/'+assigned.body.assignment.id;
+    expect((await api('delete',revoke,otherAdmin)).status).toBe(404);
+    expect((await api('delete',revoke,admin)).status).toBe(204);
+    expect((await decision()).status).toBe(403);
+    expect((await grantReview()).status).toBe(201);
+    expect((await decision()).status).toBe(200);
     await expect(models.GroupMember.create({group_id:created.body.group.id,student_id:outsider.id,status:'pending'})).rejects.toThrow();
   });
 
@@ -136,7 +156,10 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect((await api('put',`/academic/groups/${group.id}/deadlines`,admin).send({week_number:1,due_at})).status).toBe(200);
     const book=await api('post','/logbooks',leader).send({group_id:group.id,week_number:1,title:'Progress record',content:'Completed the proposal review.'});
     expect(book.status).toBe(201);
-    expect((await api('put',`/logbooks/${book.body.logbook.id}/submit`,leader)).body.logbook.status).toBe('late');
+    const sendBook=()=>api('put','/logbooks/'+book.body.logbook.id+'/submit',leader);
+    const submissions=await Promise.all([sendBook(),sendBook()]);
+    expect(submissions.map(r=>r.status).sort()).toEqual([200,409]);
+    expect(submissions.find(r=>r.status===200).body.logbook.status).toBe('late');
     const definition={name:'Final review',criteria:[{label:'Design',maximum:6},{label:'Evidence',maximum:4}]};
     const rubric=await api('post','/assessment/rubrics',admin).send(definition);
     expect(rubric.status).toBe(201);
@@ -156,6 +179,103 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect((await archive()).body.archive.record.evaluations).toHaveLength(drafts.length);
     expect((await archive()).status).toBe(200);
     expect((await api('get',`/groups/${group.id}/workspace`,leader)).body.group.status).toBe('archived');
+  });
+
+  test('institution invitations bind the account and invalidate older sessions on redemption', async()=>{
+    const applicant=await models.User.create({role:'student',name:'Applicant',email:'applicant-'+tag+'@example.org'});
+    const token=issue(applicant);
+    expect((await api('get','/groups',applicant)).status).toBe(403);
+    const create=()=>api('post','/academic/invitations',admin).send({email:applicant.email});
+    const first=await create(), second=await create();
+    expect(second.status).toBe(201);
+    const redeem=(actor,code)=>api('post','/auth/enroll',actor).send({code});
+    expect((await redeem(applicant,first.body.code)).status).toBe(400);
+    const stranger=await models.User.create({role:'student',name:'Other applicant',email:'second-'+tag+'@example.org'});
+    expect((await redeem(stranger,second.body.code)).status).toBe(400);
+    expect((await redeem(applicant,second.body.code)).status).toBe(204);
+    expect((await http(app).get('/api/groups').set('Authorization','Bearer '+token)).status).toBe(401);
+    await applicant.reload();
+    expect(applicant.institution_id).toBe(admin.institution_id);
+    expect((await api('get','/groups',applicant)).status).toBe(200);
+    expect((await redeem(applicant,second.body.code)).status).toBe(409);
+  });
+
+  test('analysis worker retries and persists versioned evidence without changing the decision', async()=>{
+    const job=await models.Topic.create({title:'Worker contract',group_id:otherGroup.id,abstract:'Verify the persisted analysis contract.',
+      analysis_state:'queued',analysis_due:new Date(0),status:'submitted'});
+    const scores={overall:10,impact:20,feasibility:30,uniqueness:40};
+    let calls=0,receivedToken;
+    const server=require('node:http').createServer((req,res)=>{
+      receivedToken=req.headers['x-internal-token'];
+      res.writeHead(++calls===1?503:200,{'content-type':'application/json'});
+      res.end(JSON.stringify({model_version:'contract-test',scores,ai_suggestions:{},similar_projects:[],warnings:[]}));
+    });
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const oldUrl=process.env.AI_MODEL_SERVICE_URL, oldSecret=process.env.AI_INTERNAL_SECRET;
+    try{
+      process.env.AI_MODEL_SERVICE_URL='http://127.0.0.1:'+server.address().port;
+      process.env.AI_INTERNAL_SECRET='local-test-credential';
+      const {processTopic}=require('../src/services/topicAnalysis');
+      expect(await processTopic()).toBe(true);
+      await job.reload();
+      expect([job.analysis_state,job.analysis_attempt,job.analysis_claim]).toEqual(['queued',1,null]);
+      await job.update({analysis_due:new Date(0)});
+      expect(await processTopic()).toBe(true);
+      await job.reload();
+      expect([job.analysis_state,job.status,job.analysis_attempt]).toEqual(['complete','submitted',2]);
+      expect(job.analysis_evidence.model_version).toBe('contract-test');
+      expect(job.ai_scores).toEqual(scores);
+      expect(receivedToken).toBe('local-test-credential');
+    }finally{
+      if(oldUrl===undefined)delete process.env.AI_MODEL_SERVICE_URL;else process.env.AI_MODEL_SERVICE_URL=oldUrl;
+      if(oldSecret===undefined)delete process.env.AI_INTERNAL_SECRET;else process.env.AI_INTERNAL_SECRET=oldSecret;
+      server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+    }
+  });
+
+  test('recommendation writes require measured scores and a version from the inference service',async()=>{
+    const infer=jest.spyOn(require('axios'),'post');
+    const title='Report '+tag;
+    const analyze=()=>api('post','/problem/analyze',leader).send({title,problem_statement:'Measure accessibility of campus facilities.'});
+    try{
+      infer.mockResolvedValueOnce({data:{scores:{}}});
+      expect((await analyze()).status).toBe(502);
+      expect(await models.ProblemStatement.count({where:{title}})).toBe(0);
+      infer.mockResolvedValue({data:{model_version:'contract-test',scores:{overall:10,impact:20,feasibility:30,uniqueness:40}}});
+      const reports=await Promise.all([analyze(),analyze()]);
+      expect(reports.map(r=>r.status)).toEqual([200,200]);
+      expect(reports.map(r=>r.body.version).sort()).toEqual([1,2]);
+      expect(reports[0].body.recommendation_id).toBe(reports[1].body.recommendation_id);
+      expect(await models.RecommendationHistory.count({where:{recommendation_id:reports[0].body.recommendation_id}})).toBe(2);
+    }finally{infer.mockRestore();}
+  });
+
+  test('metrics require a scrape credential and traces correlate with API responses',async()=>{
+    const previous=process.env.METRICS_TOKEN;
+    process.env.METRICS_TOKEN=tag;
+    try{
+      const trace='a'.repeat(32);
+      const health=await http(app).get('/api/health').set('traceparent','00-'+trace+'-'+'b'.repeat(16)+'-01');
+      expect(health.headers.traceparent.split('-')[1]).toBe(trace);
+      expect(health.headers['x-request-id']).toBeTruthy();
+      expect((await http(app).get('/metrics')).status).toBe(404);
+      const measured=await http(app).get('/metrics').set('Authorization','Bearer '+tag);
+      expect(measured.status).toBe(200);
+      expect(measured.text).toContain('capstonex_http_duration_seconds_count');
+    }finally{if(previous===undefined)delete process.env.METRICS_TOKEN;else process.env.METRICS_TOKEN=previous;}
+  });
+
+  test('team policy snapshots apply to future groups within one institution',async()=>{
+    const change=policy=>api('put','/academic/team-policy',admin).send(policy);
+    expect((await change({minimum:4,default_capacity:3})).status).toBe(400);
+    expect((await change({minimum:1,default_capacity:3})).status).toBe(200);
+    expect((await api('get','/academic',otherAdmin)).body.team_policy.minimum).toBe(2);
+    const member=await models.User.create({name:'Solo',email:'policy-'+tag+'@example.org',role:'student',institution_id:admin.institution_id});
+    const team=(await api('post','/groups',member).send({name:'Policy team'})).body.group;
+    expect([team.min_members,team.max_members]).toEqual([1,3]);
+    await change({minimum:3,default_capacity:4});
+    expect((await api('post','/groups/'+team.id+'/lock',member)).status).toBe(200);
+    expect((await models.Group.findByPk(group.id)).min_members).toBe(2);
   });
 
   test('deactivation, reactivation and logout invalidate older local credentials', async () => {

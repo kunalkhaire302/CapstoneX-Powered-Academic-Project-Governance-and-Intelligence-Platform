@@ -20,9 +20,28 @@ router.get('/', async (req,res,next) => {
       JOIN users u ON u.id=e.student_id WHERE e.institution_id=:institution ORDER BY u.name`,args);
     const deadlines = await select(`SELECT d.* FROM logbook_deadlines d JOIN groups g ON g.id=d.group_id
       WHERE g.institution_id=:institution ORDER BY d.due_at`,args);
-    res.json({ units,enrollments,deadlines });
+    const assignments=await select(`SELECT a.id,u.name AS mentor,s.name AS unit FROM review_assignments a
+      JOIN users u ON u.id=a.mentor_id JOIN academic_units s ON s.id=a.unit_id WHERE a.institution_id=:institution ORDER BY u.name,s.name`,args);
+    const team_policy=await require('../services/teamPolicy').forInstitution(args.institution);
+    res.json({ units,enrollments,deadlines,assignments,team_policy });
   } catch (error) { next(error); }
 });
+router.put('/team-policy',validate(Joi.object({
+  minimum:Joi.number().integer().min(1).max(10).required(),
+  default_capacity:Joi.number().integer().min(Joi.ref('minimum')).max(10).required(),
+})),async(req,res,next)=>{
+  try{
+    await sequelize.transaction(async transaction=>{
+      await sequelize.query(`UPDATE institutions SET settings_json=jsonb_set(coalesce(settings_json,'{}'::jsonb),
+        '{team_policy}',cast(:policy AS jsonb)) WHERE id=:id`,{
+        replacements:{id:scope(req),policy:JSON.stringify(req.body)},transaction});
+      await require('../utils/auditLog').createAuditLog({transaction,userId:req.user.id,entityId:scope(req),
+        entityType:'institution',action:'team.policy_changed',metadata:req.body});
+    });
+    res.json({team_policy:req.body});
+  }catch(error){next(error);}
+});
+router.post('/invitations',validate(Joi.object({email:Joi.string().trim().lowercase().email().required()})),require('../controllers/enrollmentInvitationController').issue);
 router.post('/units',validate(Joi.object({
   kind: Joi.string().valid(...Object.keys(parents)).required(), name: Joi.string().trim().min(1).max(160).required(),
   parent_id: Joi.string().uuid().allow(null), term_id: Joi.string().uuid().allow(null),
@@ -75,5 +94,28 @@ router.put('/groups/:id/deadlines',validate(Joi.object({ week_number:Joi.number(
     if (!deadline) return res.status(404).json({error:'Group not found.'});
     res.json({ deadline });
   } catch (error) { next(error); }
+});
+router.post('/review-assignments',validate(Joi.object({mentor_id:Joi.string().uuid().required(),unit_id:Joi.string().uuid().required()})),
+  async(req,res,next)=>{
+    try {
+      const [grant]=await select(`INSERT INTO review_assignments(institution_id,mentor_id,unit_id,unit_kind,granted_by)
+        SELECT s.institution_id,u.id,s.id,s.kind,:actor FROM academic_units s JOIN users u ON u.institution_id=s.institution_id
+        WHERE s.institution_id=:institution AND s.id=:unit_id AND u.id=:mentor_id AND u.role='mentor' AND u.is_active RETURNING id`,
+      {...req.body,actor:req.user.id,institution:scope(req)});
+      if(!grant)return res.status(404).json({error:'Mentor or scope not found.'});
+      res.status(201).json({assignment:grant});
+    } catch(error){next(error);}
+  });
+router.delete('/review-assignments/:id',async(req,res,next)=>{
+  try {
+    const removed=await sequelize.transaction(async transaction=>{
+      const args={id:req.params.id,institution:scope(req)};
+      await select(`SELECT u.id FROM users u JOIN review_assignments a ON a.mentor_id=u.id
+        WHERE a.id=:id AND a.institution_id=:institution FOR UPDATE OF u`,args,transaction);
+      return select('DELETE FROM review_assignments WHERE id=:id AND institution_id=:institution RETURNING id',args,transaction);
+    });
+    if(!removed.length)return res.status(404).json({error:'Assignment not found.'});
+    res.sendStatus(204);
+  } catch(error){next(error);}
 });
 module.exports = router;

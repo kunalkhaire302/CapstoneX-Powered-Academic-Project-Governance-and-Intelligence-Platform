@@ -205,15 +205,15 @@ export default function StudentTopicsPage() {
                     Topic Option {i + 1}
                   </h4>
                   <Input 
-                    label="Project Title" 
+                    label="Project Title" id={'proposal-title-'+i}
                     placeholder="Enter project title" 
                     value={topicsForm[i].title}
                     onChange={e => updateForm(i, 'title', e.target.value)}
                     required={i === 0}
                   />
                   <div className="space-y-1.5">
-                    <label className="block text-sm font-semibold text-thunder">Abstract / Description</label>
-                    <textarea 
+                    <label htmlFor={'proposal-description-'+i} className="block text-sm font-semibold text-thunder">Abstract / Description</label>
+                    <textarea id={'proposal-description-'+i}
                       className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg h-32 focus:ring-2 focus:ring-brand/20 focus:border-brand outline-none resize-none transition-all" 
                       placeholder="Describe your project in 100-200 words..." 
                       value={topicsForm[i].description}
@@ -222,14 +222,14 @@ export default function StudentTopicsPage() {
                     />
                   </div>
                   <Input 
-                    label="Domain Tags" 
+                    label="Domain Tags" id={'proposal-domain-'+i}
                     placeholder="e.g., AI/ML, Web, IoT" 
                     value={topicsForm[i].domains}
                     onChange={e => updateForm(i, 'domains', e.target.value)}
                     required={i === 0}
                   />
                   <Input 
-                    label="Technology Tags" 
+                    label="Technology Tags" id={'proposal-tech-'+i}
                     placeholder="e.g., Python, React" 
                     value={topicsForm[i].techStack}
                     onChange={e => updateForm(i, 'techStack', e.target.value)}
@@ -245,7 +245,7 @@ export default function StudentTopicsPage() {
                 <Button type="submit" size="lg" disabled={submitting} className={`shadow-glow ${submitting ? 'opacity-80' : ''}`}>
                   {submitting ? (
                     <span className="flex items-center gap-2">
-                      <Search className="w-4 h-4 animate-spin" /> Analyzing with AI...
+                      <Search className="w-4 h-4 animate-spin" /> Submitting proposals…
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">

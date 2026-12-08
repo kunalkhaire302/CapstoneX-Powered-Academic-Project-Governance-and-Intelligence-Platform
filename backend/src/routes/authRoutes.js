@@ -44,6 +44,7 @@ router.post('/reset-password', recoveryLimiter, validate(Joi.object({
   token: Joi.string().hex().length(64).required(),
   newPassword: Joi.string().min(8).max(72).pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).required(),
 })), resetPassword);
+router.post('/enroll',verifyToken,validate(Joi.object({code:Joi.string().hex().length(64).required()})),require('../controllers/enrollmentInvitationController').redeem);
 router.get('/profile', verifyToken, getProfile);
 router.post('/logout', verifyToken, logout);
 
