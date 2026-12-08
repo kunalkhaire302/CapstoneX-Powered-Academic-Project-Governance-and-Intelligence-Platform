@@ -4,13 +4,13 @@
 
 ### AI-Powered Academic Project Governance & Intelligence Platform
 
-**A development-stage academic project governance platform for Students, Mentors, and Administrators. Core workflows are implemented; production-readiness blockers are tracked in [`docs/PRODUCTION_READINESS_MATRIX.md`](docs/PRODUCTION_READINESS_MATRIX.md).**
+**Development release.** The [governance release report](docs/GOVERNANCE_RELEASE.md) records the checks and open gates for this branch. The [engineering case study](docs/GOVERNANCE_CASE_STUDY.md) traces one project from proposal to publication. See the [contract inventory](docs/GOVERNANCE_CONTRACTS.md) for routes, permissions and verification.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-capstonex.me-D2232A?style=for-the-badge&logo=googlechrome&logoColor=white)](https://www.capstonex.me)
 [![Source Code](https://img.shields.io/badge/Source-GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/kunalkhaire302/CapstoneX-Powered-Academic-Project-Governance-and-Intelligence-Platform)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](#-license)
 
-![Next.js](https://img.shields.io/badge/Next.js%2014-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js%2016-000000?style=flat-square&logo=nextdotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Express.js](https://img.shields.io/badge/Express.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)

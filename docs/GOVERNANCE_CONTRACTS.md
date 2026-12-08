@@ -1,6 +1,29 @@
 # CapstoneX contract inventory
 
-Static inventory of the web pages, shared components, Express handlers and Python routers in this checkout. Paths and verbs below are source expressions. Runtime gates and their coverage appear in GOVERNANCE_RELEASE.md.
+Baseline static inventory of the web pages, shared components, Express handlers and Python routers in this checkout. Paths and verbs below are source expressions. Runtime gates and their coverage appear in GOVERNANCE_RELEASE.md.
+
+## Governance workflows added after the baseline
+
+Routes below use the Express `/api` prefix. G denotes the signed-session PostgreSQL suite in `backend/__tests__/governance.integration.test.js`. B denotes Chromium in `backend/src/scripts/verifyWorkspace.js`. Each row describes the capability exercised. UI coverage for an action is narrower than API and database coverage.
+
+| UI and action | HTTP contract | Authority and persisted operation | Verification |
+|---|---|---|---|
+| Account settings edits name and bio | GET /auth/profile, PUT /users/profile | Authenticated owner. Validated, persisted user fields and audit field names | G, B after reload |
+| Admin academic settings issues invitation, applicant joins from dashboard | POST /academic/invitations, POST /auth/enroll | Registrar issues an email-bound expiring grant in their institution. Student consumes the digest and rotates sessions in one transaction | G, B |
+| Admin builds campus, department, program, term and cohort | GET /academic, POST /academic/units | Administrator of owning institution. Typed composite foreign keys in academic_units | G hierarchy and invalid parents, B campus creation |
+| Admin enrolls student, sets mentor capacity and weekly deadline | POST /academic/enrollments, PUT /academic/mentors/:id/capacity, PUT /academic/groups/:id/deadlines | Institution-owned users, units and groups. Writes cohort_enrollments, users and logbook_deadlines | G |
+| Admin sets the team formation policy | PUT /academic/team-policy | Owning institution settings and transactional audit event. Minimum and capacity are copied into future group records | G isolated policy and snapshot, B settings form |
+| Student creates, joins and finalizes team | POST /groups, POST /groups/join, POST /groups/:id/lock | Active institution, compatible cohort, locked roster, accepted leader and snapshotted team minimum to finalize | G, B join/finalize |
+| Admin allocates mentor | POST /groups/:id/allocate-mentor | Same-institution active mentor with available capacity. Writes groups.mentor_id | G |
+| Admin grants and revokes proposal review, mentor opens inbox | POST /academic/review-assignments, DELETE /academic/review-assignments/:id, GET /topics/review-inbox | Institution-limited grant to a mentor for one unit and descendants. Extends proposal review only. Uses review_assignments, academic_units, groups and topics | G grant, revoke, decision, denial and grade boundary, B grant/revoke |
+| Student submits or revises, reviewer approves or returns | POST /topics, PUT /topics/:id/revise, PUT /topics/:id/approve or reject | Accepted students submit to locked group. Primary mentor, delegated reviewer or admin decides. Atomic topic, group and audit writes. Revision queues new analysis | G racing decisions, B submit and approve |
+| Three role workspaces display proposals, timeline, deadlines, reviews and grades | GET /groups, GET /groups/:id/workspace | Roster membership, primary mentor or institutional administrator. Reads scoped record, audit events, meetings and released grades | G, B |
+| Mentor calendar schedules review | GET /meetings?from=…&to=…, POST /meetings | Mentor, same institution and assigned group. Persists meetings, serializes overlapping bookings | G, B |
+| Logbook submission, revision and review | POST /logbooks, PUT /logbooks/:id, PUT /logbooks/:id/submit, POST /logbooks/:id/feedback | Student-owned drafts, assigned mentor feedback, UTC deadline lookup, group and logbook locks | G submission deadline and competition |
+| Admin creates rubric version, mentor scores group or member | GET and POST /assessment/rubrics, POST /evaluations | Same institution, current mentor, accepted target, bounded marks. Persists immutable rubric and evaluation score snapshot | G, B |
+| Admin releases grade and closes project | POST /assessment/evaluations/:id/publish, POST /assessment/groups/:id/archive | Admin of group institution. Validates project and final result coverage. Creates immutable project_archives record | G, B publication and archival |
+| Mentor exports assignment, admin exports institution | GET /export/groups/excel, GET /export/groups/pdf | Tenant and assignment filters on roster. Reads PostgreSQL, streams workbook or negotiates PDF | G contents, B real files |
+| Landing and release walkthrough | GET / and /tour assets | Public recording from isolated accounts. No academic database reads | B 390px viewport, video metadata |
 
 ## Web application
 
