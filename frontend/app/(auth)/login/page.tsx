@@ -214,7 +214,21 @@ export default function LoginPage() {
                   );
                 })}
               </div>
-              <p className="mt-3 text-center text-xs text-slate-500">Demo access signs in immediately — no extra password step.</p>
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <h2 className="font-semibold text-slate-900">Demo credentials</h2>
+                <dl className="mt-2 space-y-2">
+                  {demos.map(({ role, title, email }) => (
+                    <div key={role} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt className="text-slate-600">{title}</dt>
+                      <dd className="select-all break-all font-mono text-xs leading-5 text-slate-900">{email}</dd>
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-200 pt-2">
+                    <dt className="text-slate-600">Password for all roles</dt>
+                    <dd className="select-all font-mono text-xs leading-5 text-slate-900">{DEMO_PASSWORD}</dd>
+                  </div>
+                </dl>
+              </div>
             </div>}
 
             <p className="mt-8 text-center text-sm text-slate-600">New to CapstoneX? <Link href="/register" className="font-semibold text-brand-700 hover:text-brand-800">Create your account</Link></p>
