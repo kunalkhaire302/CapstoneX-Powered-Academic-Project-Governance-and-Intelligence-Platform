@@ -2,15 +2,15 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CapstoneX",
-  description: "CapstoneX is an AI-powered platform for managing capstone projects, team formation, logbook tracking, evaluation, and risk prediction in academic institutions.",
-  keywords: ["capstone", "academic", "project management", "AI", "evaluation", "logbook"],
+  title: "CapstoneX — Academic Project Governance & Intelligence",
+  description: "CapstoneX is an AI-powered platform for managing capstone projects, team formation, topic approvals, weekly logbook tracking, evaluations, risk prediction, and governed AI reviews.",
+  keywords: ["capstone", "academic governance", "project management", "AI team", "evaluation", "logbook", "risk prediction"],
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#D2232A',
+  themeColor: '#0B101D',
 };
 
 import { Toaster } from 'react-hot-toast';

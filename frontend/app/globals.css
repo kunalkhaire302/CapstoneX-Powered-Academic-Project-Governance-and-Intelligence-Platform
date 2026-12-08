@@ -165,6 +165,16 @@
   --cx-topbar-height: 64px;
   --cx-content-max: 1400px;
 
+  /* Landing Storytelling Surface & Atmosphere Tokens */
+  --cx-obsidian-deep: #070B14;
+  --cx-obsidian: #0B101D;
+  --cx-obsidian-elevated: #111829;
+  --cx-alabaster: #F7F6F2;
+  --cx-alabaster-elevated: #FFFFFF;
+  --cx-hairline-dark: rgba(255, 255, 255, 0.1);
+  --cx-hairline-light: rgba(15, 23, 42, 0.1);
+  --cx-story-container: 1320px;
+
   /* Legacy aliases for backward compatibility */
   --color-primary: var(--cx-brand);
   --color-primary-hover: var(--cx-brand-hover);
@@ -253,6 +263,19 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
 body {
   font-family: var(--cx-font-body);
   color: var(--cx-text);
@@ -271,16 +294,6 @@ h1, h2, h3, h4, h5, h6 {
 
 code, pre, .mono {
   font-family: var(--cx-font-mono);
-}
-
-a {
-  color: var(--cx-text-link);
-  text-decoration: none;
-  transition: color var(--cx-motion-fast) ease;
-}
-
-a:hover {
-  color: var(--cx-brand-hover);
 }
 
 ::selection {
@@ -323,6 +336,16 @@ a:hover {
 @tailwind utilities;
 
 @layer base {
+  a {
+    color: var(--cx-text-link);
+    text-decoration: none;
+    transition: color var(--cx-motion-fast) ease;
+  }
+
+  a:hover {
+    color: var(--cx-brand-hover);
+  }
+
   input, textarea, select {
     @apply border rounded-lg px-3.5 py-2.5 text-sm transition-all;
     border-color: var(--cx-border);
@@ -692,6 +715,31 @@ a:hover {
   .badge, .btn-primary, .btn-secondary {
     min-height: 36px;
   }
+}
+
+/* ── Landing Storytelling Utilities ───────────────────────────────────── */
+
+.landing-grid-dark {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.landing-grid-light {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.editorial-mask {
+  overflow: hidden;
+  display: block;
+}
+
+.perspective-stage {
+  perspective: 1400px;
 }
 
 /* ── Reduced Motion (A11y) ────────────────────────────────────────────── */
