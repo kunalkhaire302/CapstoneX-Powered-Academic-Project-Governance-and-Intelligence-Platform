@@ -1,5 +1,14 @@
 # Deployment Readiness
 
+## Render PostgreSQL certificate errors
+
+If `db:bootstrap` reports a self-signed certificate chain, compare the service's database hostname with the internal and external URLs shown in the database's Render Connect panel. Startup runs migrations before binding the HTTP port.
+
+- For server identity verification, use the external connection URL with the full hostname and `DB_SSL_MODE=verify-full`. The external access policy must permit the service. For other databases with a private CA, supply the trusted PEM as `DB_CA_CERT`.
+- For a Render web service and Render Postgres database in the same workspace and region, the internal URL can use `DB_SSL_MODE=render-private-require`. It requires encryption and relies on Render's private network for endpoint trust. It accepts only a short Render Postgres hostname on Render and rejects a configured CA or conflicting URL TLS mode.
+
+The migration CLI and running API use the same setting. Check the bootstrap log and `GET /api/ready` after deployment. [Render Postgres connection and TLS docs](https://render.com/docs/postgresql-creating-connecting).
+
 ## Verified/configured
 
 - Separate frontend, backend, full AI and focused AI runtime entry points exist.
