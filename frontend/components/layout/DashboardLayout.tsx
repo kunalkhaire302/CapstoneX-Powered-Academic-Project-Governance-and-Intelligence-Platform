@@ -43,40 +43,6 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
     bio: ''
   });
 
-  // Load from localStorage on mount
-  useEffect(() => {
-    // 1. Try to get actual logged-in auth user
-    const authUserStr = localStorage.getItem('user');
-    let realName = userName || 'Workspace member';
-    let realEmail = '';
-    let realRole = role;
-
-    if (authUserStr) {
-      try {
-        const authUser = JSON.parse(authUserStr);
-        if (authUser.name) realName = authUser.name;
-        if (authUser.email) realEmail = authUser.email;
-        if (authUser.role) realRole = authUser.role;
-      } catch (e) {
-        console.error('Failed to parse auth user');
-      }
-    }
-
-    // 2. Try to get cached profile (bio, etc)
-    const saved = localStorage.getItem(`capstonex_user_profile_${role}`);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setUserProfile({ ...parsed, name: realName, email: realEmail, role: realRole });
-        return;
-      } catch (e) {
-        console.error('Failed to parse saved profile');
-      }
-    }
-
-    setUserProfile({ name: realName, email: realEmail, role: realRole, bio: '' });
-  }, [role, userName]);
-
   useEffect(() => {
     let cancelled = false;
     setIsAuthorized(false);
@@ -85,6 +51,8 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
       if (!['student', 'mentor', 'admin'].includes(data.user?.role)) throw new Error('Invalid role');
       localStorage.setItem('user', JSON.stringify(data.user));
       if (data.user.role !== role) { router.replace(`/${data.user.role}`); return; }
+      setUserProfile({name:data.user.name,email:data.user.email,role:data.user.role,bio:data.user.bio || ''});
+      localStorage.removeItem(`capstonex_user_profile_${role}`);
       setNeedsInstitution(!data.user.institution_id);
       setIsAuthorized(true);
     }).catch(() => {
@@ -92,11 +60,6 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
     });
     return () => { cancelled = true; };
   }, [pathname, role, router]);
-
-  // Save to localStorage when it changes
-  useEffect(() => {
-    localStorage.setItem(`capstonex_user_profile_${role}`, JSON.stringify(userProfile));
-  }, [userProfile, role]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setIsEntering(false), 520);

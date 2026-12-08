@@ -27,6 +27,7 @@ const User = sequelize.define('users', {
   roll_no: { type: DataTypes.STRING(100) },
   branch: { type: DataTypes.STRING(255) },
   avatar_url: { type: DataTypes.STRING(500) },
+  bio: { type: DataTypes.TEXT },
   firebase_uid: { type: DataTypes.STRING(255), unique: true },
   department: { type: DataTypes.STRING(255) },
   skills: { type: DataTypes.JSONB, defaultValue: [] },

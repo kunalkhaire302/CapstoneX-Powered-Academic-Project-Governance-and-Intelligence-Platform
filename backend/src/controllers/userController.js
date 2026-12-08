@@ -281,7 +281,7 @@ const updateProfile = async (req, res, next) => {
       action: 'user.profile_updated',
       entityType: 'user',
       entityId: user.id,
-      metadata: req.body,
+      metadata: {fields:Object.keys(req.body)},
       ipAddress: req.ip,
     });
 
