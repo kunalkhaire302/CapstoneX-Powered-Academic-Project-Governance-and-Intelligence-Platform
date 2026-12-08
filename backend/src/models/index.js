@@ -540,11 +540,21 @@ const AgentRun = sequelize.define('agent_runs', {
   completed_at: { type: DataTypes.DATE },
   canceled_at: { type: DataTypes.DATE },
   error_message: { type: DataTypes.TEXT },
+  idempotency_key: { type: DataTypes.STRING(120) },
+  claim_token: { type: DataTypes.UUID },
+  lease_expires_at: { type: DataTypes.DATE },
+  heartbeat_at: { type: DataTypes.DATE },
+  context_version: { type: DataTypes.STRING(64) },
+  context_snapshot_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  execution_plan_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  current_stage: { type: DataTypes.STRING(80), allowNull: false, defaultValue: 'queued' },
+  model_mode: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'unknown' },
 }, {
   indexes: [
     { fields: ['group_id', 'created_at'] },
     { fields: ['created_by', 'created_at'] },
     { fields: ['status'] },
+    { fields: ['status', 'lease_expires_at'] },
   ],
 });
 
@@ -583,6 +593,127 @@ const AgentApproval = sequelize.define('agent_approvals', {
   indexes: [{ fields: ['run_id', 'created_at'] }],
 });
 
+const AgentExecutionEvent = sequelize.define('agent_execution_events', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  run_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'agent_runs', key: 'id' } },
+  stage: { type: DataTypes.STRING(80), allowNull: false },
+  agent_key: { type: DataTypes.STRING(80) },
+  event_type: { type: DataTypes.STRING(60), allowNull: false },
+  message: { type: DataTypes.TEXT, allowNull: false },
+  metadata_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+}, {
+  updatedAt: false,
+  indexes: [{ fields: ['run_id', 'created_at'] }],
+});
+
+const AIConversation = sequelize.define('ai_conversations', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  user_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'users', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
+  title: { type: DataTypes.STRING(255), allowNull: false },
+  last_workflow: { type: DataTypes.STRING(100) },
+}, {
+  indexes: [{ fields: ['group_id', 'user_id', 'updated_at'] }],
+});
+
+const AIConversationMessage = sequelize.define('ai_conversation_messages', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  conversation_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'ai_conversations', key: 'id' } },
+  role: { type: DataTypes.STRING(20), allowNull: false },
+  content: { type: DataTypes.TEXT, allowNull: false },
+  structured_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  run_id: { type: DataTypes.UUID, references: { model: 'agent_runs', key: 'id' } },
+}, {
+  updatedAt: false,
+  indexes: [{ fields: ['conversation_id', 'created_at'] }],
+});
+
+const AIActionProposal = sequelize.define('ai_action_proposals', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  run_id: { type: DataTypes.UUID, references: { model: 'agent_runs', key: 'id' } },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
+  created_by: { type: DataTypes.UUID, allowNull: false, references: { model: 'users', key: 'id' } },
+  assigned_to: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  title: { type: DataTypes.STRING(300), allowNull: false },
+  description: { type: DataTypes.TEXT, allowNull: false },
+  reason: { type: DataTypes.TEXT, allowNull: false },
+  priority: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'medium' },
+  action_type: { type: DataTypes.STRING(80), allowNull: false, defaultValue: 'recommendation' },
+  payload_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  evidence_ids: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+  responsible_role: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'student' },
+  expected_outcome: { type: DataTypes.TEXT },
+  suggested_deadline: { type: DataTypes.DATE },
+  requires_approval: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  status: { type: DataTypes.STRING(40), allowNull: false, defaultValue: 'pending' },
+  context_version: { type: DataTypes.STRING(64) },
+  dedupe_key: { type: DataTypes.STRING(120) },
+  approved_by: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  approved_at: { type: DataTypes.DATE },
+  dismiss_reason: { type: DataTypes.TEXT },
+  executed_result_json: { type: DataTypes.JSONB },
+}, {
+  indexes: [{ fields: ['group_id', 'status', 'created_at'] }],
+});
+
+const ProjectIntelligenceMemory = sequelize.define('project_intelligence_memory', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
+  memory_type: { type: DataTypes.STRING(40), allowNull: false },
+  title: { type: DataTypes.STRING(300), allowNull: false },
+  content: { type: DataTypes.TEXT, allowNull: false },
+  source_run_id: { type: DataTypes.UUID, references: { model: 'agent_runs', key: 'id' } },
+  evidence_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+  is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  created_by: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  updated_by: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+}, {
+  indexes: [{ fields: ['group_id', 'is_active', 'created_at'] }],
+});
+
+const AIToolExecution = sequelize.define('ai_tool_executions', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  run_id: { type: DataTypes.UUID, references: { model: 'agent_runs', key: 'id' } },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  user_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'users', key: 'id' } },
+  tool_name: { type: DataTypes.STRING(100), allowNull: false },
+  side_effect: { type: DataTypes.STRING(20), allowNull: false },
+  status: { type: DataTypes.STRING(30), allowNull: false },
+  input_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  output_summary_json: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  latency_ms: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+}, {
+  updatedAt: false,
+  indexes: [
+    { fields: ['group_id', 'created_at'] },
+    { fields: ['run_id', 'created_at'] },
+  ],
+});
+
+const AIProactiveAlert = sequelize.define('ai_proactive_alerts', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  group_id: { type: DataTypes.UUID, allowNull: false, references: { model: 'groups', key: 'id' } },
+  institution_id: { type: DataTypes.UUID, references: { model: 'institutions', key: 'id' } },
+  alert_key: { type: DataTypes.STRING(120), allowNull: false },
+  category: { type: DataTypes.STRING(60), allowNull: false },
+  severity: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'warning' },
+  title: { type: DataTypes.STRING(300), allowNull: false },
+  detail: { type: DataTypes.TEXT, allowNull: false },
+  recommended_action: { type: DataTypes.TEXT },
+  status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'open' },
+  cooldown_until: { type: DataTypes.DATE },
+  acknowledged_by: { type: DataTypes.UUID, references: { model: 'users', key: 'id' } },
+  acknowledged_at: { type: DataTypes.DATE },
+}, {
+  indexes: [
+    { fields: ['group_id', 'alert_key'], unique: true },
+    { fields: ['group_id', 'status'] },
+  ],
+});
+
 // ──────────────────────────────────────────
 // New Model Associations
 // ──────────────────────────────────────────
@@ -603,6 +734,19 @@ AgentTask.belongsTo(AgentRun, { foreignKey: 'run_id', as: 'run' });
 AgentRun.hasMany(AgentApproval, { foreignKey: 'run_id', as: 'approvals', onDelete: 'CASCADE', onUpdate: 'CASCADE' });
 AgentApproval.belongsTo(AgentRun, { foreignKey: 'run_id', as: 'run' });
 AgentApproval.belongsTo(User, { foreignKey: 'reviewer_id', as: 'reviewer' });
+AgentRun.hasMany(AgentExecutionEvent, { foreignKey: 'run_id', as: 'events', onDelete: 'CASCADE', onUpdate: 'CASCADE' });
+AgentExecutionEvent.belongsTo(AgentRun, { foreignKey: 'run_id', as: 'run' });
+AgentRun.hasMany(AIActionProposal, { foreignKey: 'run_id', as: 'action_proposals', onDelete: 'SET NULL', onUpdate: 'CASCADE' });
+AIActionProposal.belongsTo(AgentRun, { foreignKey: 'run_id', as: 'run' });
+AIActionProposal.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+AIActionProposal.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+AIActionProposal.belongsTo(User, { foreignKey: 'assigned_to', as: 'assignee' });
+AIActionProposal.belongsTo(User, { foreignKey: 'approved_by', as: 'approver' });
+AIConversation.hasMany(AIConversationMessage, { foreignKey: 'conversation_id', as: 'messages', onDelete: 'CASCADE', onUpdate: 'CASCADE' });
+AIConversationMessage.belongsTo(AIConversation, { foreignKey: 'conversation_id', as: 'conversation' });
+AIConversation.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+ProjectIntelligenceMemory.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+AIProactiveAlert.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 
 module.exports = {
   sequelize,
@@ -636,5 +780,12 @@ module.exports = {
   AgentRun,
   AgentTask,
   AgentApproval,
+  AgentExecutionEvent,
+  AIConversation,
+  AIConversationMessage,
+  AIActionProposal,
+  ProjectIntelligenceMemory,
+  AIToolExecution,
+  AIProactiveAlert,
 };
 

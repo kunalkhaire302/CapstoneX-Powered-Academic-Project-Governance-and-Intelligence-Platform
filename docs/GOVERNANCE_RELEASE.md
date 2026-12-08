@@ -88,3 +88,12 @@ Use a new localhost PostgreSQL database named `gate_…`, with its own database 
 4. From `backend`, run `node src/scripts/loadWorkspace.js` using the same isolated settings. It binds an ephemeral loopback port and exercises nine distinct local sessions.
 5. For AI verification, run `python -m pytest` in `ai-service` with the runtime dependencies installed and offline model fallback configured for the offline suite.
 6. CI defines a PostgreSQL 15 logical dump/restore drill. The local cold-copy drill used an isolated PostgreSQL 19 beta instance. The comparison checks table names, row counts and sorted row-content digests in read-only transactions. It does not benchmark hosted disaster recovery.
+
+
+## AI Team 3.0 Verification Increment (9 December 2026)
+
+| Check | Local result | Boundary |
+|---|---|---|
+| Backend syntax & Jest suite | `node -c` passed across all 9 modified/created AI Team modules; 11 test suites passed (37 tests passed, including `agentTeam3.test.js`), 1 skipped (`governance.integration.test.js` without `GOVERNANCE_TEST_DB=1`) | Live PostgreSQL migration `20261209000000-ai-team-3.js` not executed on this machine (PostgreSQL server and Docker are not installed in this environment); controller/tool unit tests use mocked Sequelize models |
+| AI service pytest & synthetic evaluation | 10 tests passed in 1.16s (`test_agent_team.py`, `test_agent_benchmark.py`, `test_agent_team_3.py` with ASGI transport); `evaluate_ai_team.py` passed 4/4 synthetic scenarios (1.0 pass rate, 1.0 evidence coverage) | Pre-existing `test_agent_runtime.py` (`TestClient` with `starlette==0.27.0`/`httpx==0.28.1`) and `pandas`/`numpy` pipeline tests fail on global Python 3.12 dependency versions; synthetic evaluation measures structural invariants only, not real-world LLM accuracy |
+| Frontend lint, TypeScript & production build | Zero ESLint errors/warnings across all 8 files in `frontend/components/agent-team/`; `npx tsc --noEmit --incremental false` and `npm run build` compiled 41 static routes with exit code 0 | Local Next.js build verified; live hosted deployment unverified |

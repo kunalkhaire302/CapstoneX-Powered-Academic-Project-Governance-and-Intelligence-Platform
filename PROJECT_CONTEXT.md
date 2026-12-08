@@ -1100,3 +1100,14 @@ The following audit was refreshed before publishing context version 1.2.0:
 - Confirm hosted secret rotation, backup/restore, logs, alerts, rate limits, and rollback behavior.
 
 This file must be updated after meaningful feature, architecture, security, schema, deployment, testing, or business-rule changes.
+
+
+---
+
+# 31. AI Team 3.0 Implementation Increment (2026-12-09)
+
+- **Database Schema (`backend/src/migrations/20261209000000-ai-team-3.js`, `backend/src/models/index.js`):** Extended `agent_runs` (`idempotency_key`, `claim_token`, `lease_expires_at`, `heartbeat_at`, `context_version`, `context_snapshot_json`, `execution_plan_json`, `current_stage`, `model_mode`) and added `agent_execution_events`, `ai_conversations`, `ai_conversation_messages`, `ai_action_proposals`, `project_intelligence_memory`, `ai_tool_executions`, and `ai_proactive_alerts`.
+- **Verified DB Context & Tool Registry (`backend/src/services/projectContextService.js`, `backend/src/services/aiToolRegistry.js`, `backend/src/services/agentCatalog.js`):** Expanded workflow catalog to 17 academic governance workflows with intent routing; built SHA-256 `context_version` snapshots tagging `verified_db` vs `user_supplied` vs `missing_information`; built typed RBAC-enforced read/write tool registry (`AIToolExecution` + transactional `AuditLog`).
+- **Durable Execution & Stale-Approval Guard (`backend/src/services/agentTeamService.js`, `backend/src/workers/agentWorker.js`, `backend/src/controllers/agentTeamController.js`, `backend/src/routes/agentTeamRoutes.js`):** Added lease recovery (`SKIP LOCKED`), heartbeat renewal, cancellation/stale fencing, SSE run streaming (`/runs/:id/stream`), conversational assistant (`/assistant/chat`), Action Center lifecycle (`/actions/:id/transition` with `409 STALE_CONTEXT_APPROVAL`), Markdown/CSV/JSON report exports, and Admin diagnostics (`/diagnostics`).
+- **AI Service Orchestration & Resilience (`ai-service/app/services/llm_service.py`, `agent_team_service.py`, `agent_team_schemas.py`, `agent_main.py`, `routers/agent_team.py`, `evaluate_ai_team.py`):** Added primary + `OPENAI_FALLBACK_MODEL` rotation, jittered backoff, consecutive-failure circuit breaker, deterministic DB-grounded specialist checks across all 9 agents, conversational `/agent-team/chat` endpoint, and a 4-scenario synthetic invariant evaluation harness (`data/eval_scenarios.json`).
+- **Modular Frontend UI (`frontend/components/agent-team/`):** Refactored monolithic workspace into `types.ts`, `ProjectContextPanel.tsx`, `ProjectOverviewTab.tsx`, `AIChatTab.tsx`, `WorkflowsTab.tsx`, `ActionCenterTab.tsx`, `HistoryAndMemoryTab.tsx`, and `AgentTeamWorkspace.tsx`.

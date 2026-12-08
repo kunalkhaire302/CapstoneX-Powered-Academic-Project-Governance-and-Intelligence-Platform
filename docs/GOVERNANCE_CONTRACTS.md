@@ -63,7 +63,7 @@ The call-site column lists direct network calls. Shared components below the pag
 | /student/recommendations | `POST /recommend`, `POST /problem/draft`, `POST /problem/improve` |
 | /student/topics | `GET /groups`, `GET /topics?group_id=${myGroup.id}`, `POST /topics` |
 | / | Navigation or local UI |
-| frontend/components/agent-team/AgentTeamWorkspace.tsx | `GET /groups?limit=50`, `GET /agent-team/runs?limit=20`, `GET /agent-team/status`, `POST /agent-team/runs`, `POST /agent-team/runs/${activeRun.id}/${action}`, `POST /agent-team/runs/${activeRun.id}/review` |
+| `frontend/components/agent-team/AgentTeamWorkspace.tsx` (modularized with `ProjectContextPanel`, `ProjectOverviewTab`, `AIChatTab`, `WorkflowsTab`, `ActionCenterTab`, `HistoryAndMemoryTab`) | `GET /groups`, `GET /agent-team/catalog`, `GET /agent-team/status?detailed=1`, `GET /agent-team/projects/:groupId/context`, `GET /agent-team/runs`, `POST /agent-team/runs`, `GET /agent-team/runs/:id`, `GET /agent-team/runs/:id/stream`, `GET /agent-team/runs/:id/export`, `POST /agent-team/runs/:id/cancel`, `POST /agent-team/runs/:id/retry`, `POST /agent-team/runs/:id/review`, `POST /agent-team/assistant/chat`, `GET /agent-team/conversations`, `GET /agent-team/actions`, `POST /agent-team/actions/:id/transition`, `GET/PUT/DELETE /agent-team/memory`, `POST /agent-team/alerts/:id/acknowledge`, `GET /agent-team/diagnostics` |
 | frontend/components/layout/DashboardLayout.tsx | `GET /auth/profile` |
 | frontend/components/layout/Sidebar.tsx | `POST /auth/logout` |
 | frontend/components/layout/Topbar.tsx | `POST /auth/logout` |
@@ -77,14 +77,22 @@ Mounts come from backend/src/app.js. Role checks below are route guards. Ownersh
 
 | HTTP contract | Authentication and role guard | Handler | Direct persistence calls |
 |---|---|---|
-| `GET /api/agent-team/catalog` | authenticated | agentTeamController.getCatalog | See handler and service |
-| `GET /api/agent-team/status` | authenticated | agentTeamController.getStatus | See handler and service |
-| `GET /api/agent-team/runs` | authenticated | agentTeamController.listRuns | AgentRun.findAll, Group.findAll, GroupMember.findAll |
-| `POST /api/agent-team/runs` | authenticated | agentTeamController.createRun | AgentRun.create, AgentTask.bulkCreate |
-| `GET /api/agent-team/runs/:id` | authenticated | agentTeamController.getRun | See handler and service |
-| `POST /api/agent-team/runs/:id/cancel` | authenticated | agentTeamController.cancelRun | AgentTask.update, run.update |
-| `POST /api/agent-team/runs/:id/retry` | authenticated | agentTeamController.retryRun | AgentTask.update, run.update |
-| `POST /api/agent-team/runs/:id/review` | mentor, admin | agentTeamController.reviewRun | AgentApproval.create, run.update |
+| `GET /api/agent-team/catalog` | authenticated | agentTeamController.getCatalog | Returns AGENT_CATALOG, WORKFLOW_CATALOG, tool catalog |
+| `GET /api/agent-team/status` | authenticated | agentTeamController.getStatus | Readiness and optional provider diagnostics (`detailed=1`) |
+| `GET /api/agent-team/diagnostics` | admin | agentTeamController.getDiagnostics | AgentRun, AIToolExecution aggregated operational metrics |
+| `GET /api/agent-team/projects/:groupId/context` | authenticated (group-scoped) | agentTeamController.getProjectContext | Reads verified DB records, syncs `ai_proactive_alerts` |
+| `POST /api/agent-team/assistant/chat` | authenticated (group-scoped) | agentTeamController.assistantChat | AIConversation, AIConversationMessage, grounded FastAPI/fallback chat |
+| `GET /api/agent-team/conversations`, `GET /api/agent-team/conversations/:id` | authenticated (owner + group-scoped) | agentTeamController.listConversations / getConversation | AIConversation, AIConversationMessage |
+| `GET /api/agent-team/actions`, `POST /api/agent-team/actions/:id/transition` | authenticated (faculty gate on approve_and_execute/reject) | agentTeamController.listActions / transitionAction | AIActionProposal, `aiToolRegistry` transactional writes, AuditLog, stale check |
+| `GET /api/agent-team/memory`, `PUT/DELETE /api/agent-team/memory/:id` | authenticated (group-scoped) | agentTeamController.listMemory / updateMemory / deleteMemory | ProjectIntelligenceMemory |
+| `POST /api/agent-team/alerts/:id/acknowledge` | authenticated (group-scoped) | agentTeamController.acknowledgeAlert | AIProactiveAlert cooldown acknowledgement |
+| `GET /api/agent-team/runs` | authenticated | agentTeamController.listRuns | AgentRun, Group, GroupMember (`accepted`/`active`) |
+| `POST /api/agent-team/runs` | authenticated | agentTeamController.createRun | AgentRun, AgentTask, `idempotency_key`, per-project cap |
+| `GET /api/agent-team/runs/:id`, `GET /api/agent-team/runs/:id/stream` | authenticated | agentTeamController.getRun / streamRun | AgentRun, AgentExecutionEvent SSE stream |
+| `GET /api/agent-team/runs/:id/export` | authenticated | agentTeamController.exportRunReport | Exports verified Markdown / RFC 4180 CSV / JSON |
+| `POST /api/agent-team/runs/:id/cancel` | authenticated | agentTeamController.cancelRun | AgentTask.update, run.update, AgentExecutionEvent |
+| `POST /api/agent-team/runs/:id/retry` | authenticated | agentTeamController.retryRun | AgentTask.update, run.update, AgentExecutionEvent |
+| `POST /api/agent-team/runs/:id/review` | mentor, admin | agentTeamController.reviewRun | AgentApproval.create, run.update, stale check |
 | `GET /api/ai/health/detailed` | authenticated | aiController.checkDetailedHealth | See handler and service |
 | `POST /api/ai/recommend` | student | aiController.getRecommendations | AiReport.create |
 | `POST /api/ai/problem/analyze` | student, mentor | aiController.analyzeProblemStatement | AiReport.create |

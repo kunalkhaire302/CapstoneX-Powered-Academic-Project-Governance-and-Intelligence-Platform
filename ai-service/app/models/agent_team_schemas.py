@@ -1,92 +1,149 @@
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
-AgentKey = Literal[
-    "head_agent", "project_analyst", "technical_reviewer", "research_agent",
-    "documentation_agent", "progress_monitor", "quality_auditor",
-    "recommendation_agent", "communication_agent",
+WorkflowKey = Literal[
+    "proposal_review",
+    "progress_review",
+    "technical_review",
+    "complete_health_review",
+    "project_planning",
+    "milestone_planning",
+    "risk_analysis",
+    "requirements_analysis",
+    "documentation_review",
+    "research_novelty_review",
+    "architecture_review",
+    "weekly_logbook_analysis",
+    "mentor_feedback_drafting",
+    "review_preparation",
+    "final_submission_readiness",
+    "rubric_coverage_review",
+    "quick_assistant",
 ]
 
 
 class AgentTeamRequest(BaseModel):
-    run_id: str
-    project_id: str
-    workflow: Literal["proposal_review", "progress_review", "technical_review"] = "proposal_review"
-    objective: str = Field(min_length=20, max_length=4000)
+    run_id: Optional[str] = None
+    project_id: Optional[str] = None
+    workflow: WorkflowKey = "proposal_review"
+    objective: str = Field(min_length=5, max_length=4000)
     context: Dict[str, Any] = Field(default_factory=dict)
-    constraints: List[str] = Field(default_factory=list, max_length=20)
-    selected_agents: List[AgentKey]
+    constraints: List[str] = Field(default_factory=list)
+    selected_agents: List[str] = Field(default_factory=list)
     max_revisions: int = Field(default=1, ge=0, le=2)
-
-    @field_validator("selected_agents")
-    @classmethod
-    def require_governance_agents(cls, value: List[AgentKey]) -> List[AgentKey]:
-        if "head_agent" not in value or "quality_auditor" not in value:
-            raise ValueError("head_agent and quality_auditor are required")
-        return list(dict.fromkeys(value))
 
 
 class Evidence(BaseModel):
-    id: str = Field(min_length=1, max_length=80)
+    id: str
     type: Literal["project_context", "provided_source", "derived_check", "missing_evidence"]
-    title: str = Field(min_length=1, max_length=300)
-    detail: str = Field(default="", max_length=1200)
-    source_url: Optional[str] = Field(default=None, max_length=2000)
+    title: str
+    detail: str
+    source_url: Optional[str] = None
+    record_type: Optional[str] = None
+    record_id: Optional[str] = None
 
 
 class Finding(BaseModel):
-    title: str = Field(min_length=1, max_length=300)
-    detail: str = Field(min_length=1, max_length=2000)
-    severity: Literal["info", "low", "medium", "high", "critical"] = "info"
-    evidence_ids: List[str] = Field(default_factory=list, max_length=12)
+    title: str
+    detail: str
+    severity: Literal["low", "medium", "high", "critical"] = "medium"
+    evidence_ids: List[str] = Field(default_factory=list)
+
+
+class ActionProposal(BaseModel):
+    title: str
+    reason: str
+    priority: Literal["low", "medium", "high", "critical"] = "medium"
+    action_type: str = "recommendation"
+    responsible_role: Literal["student", "mentor", "admin"] = "student"
+    expected_outcome: Optional[str] = None
+    requires_approval: bool = False
+    payload: Dict[str, Any] = Field(default_factory=dict)
+    evidence_ids: List[str] = Field(default_factory=list)
 
 
 class WorkerResult(BaseModel):
-    agent: AgentKey
-    status: Literal["completed", "failed", "needs_revision"] = "completed"
-    confidence: Optional[float] = None
-    summary: str = Field(min_length=1, max_length=3000)
-    findings: List[Finding] = Field(default_factory=list, max_length=12)
-    recommendations: List[str] = Field(default_factory=list, max_length=12)
-    evidence: List[Evidence] = Field(default_factory=list, max_length=20)
+    model_config = ConfigDict(protected_namespaces=())
+
+    agent: str
+    role: str
+    status: Literal["completed", "failed", "skipped"] = "completed"
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    summary: str
+    findings: List[Finding] = Field(default_factory=list)
+    recommendations: List[str] = Field(default_factory=list)
+    proposed_actions: List[ActionProposal] = Field(default_factory=list)
+    evidence: List[Evidence] = Field(default_factory=list)
+    missing_evidence: List[str] = Field(default_factory=list)
     requires_human_review: bool = True
-    model_source: Literal["llm", "deterministic_fallback"]
-    latency_ms: int = Field(default=0, ge=0)
-    usage: Dict[str, Any] = Field(default_factory=dict)
+    model_source: Literal["llm", "deterministic_fallback"] = "deterministic_fallback"
+    usage: Dict[str, int] = Field(default_factory=dict)
+    latency_ms: int = 0
     error: Optional[str] = None
 
 
 class QualityReport(BaseModel):
     passed: bool
-    score: Optional[float] = None
-    evidence_coverage: float = Field(ge=0, le=1)
-    consistency_score: Optional[float] = None
-    revision_required: bool
-    issues: List[str] = Field(default_factory=list, max_length=20)
-    reviewed_agents: List[str] = Field(default_factory=list)
+    score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    evidence_coverage: float = Field(ge=0.0, le=1.0)
+    issues: List[str] = Field(default_factory=list)
+    revision_count: int = 0
+    requires_revision: bool = False
 
 
 class FinalReport(BaseModel):
     executive_summary: str
-    decision: Literal["ready_for_human_review", "revision_recommended", "insufficient_evidence"]
+    decision: str
     strengths: List[str] = Field(default_factory=list)
     risks: List[str] = Field(default_factory=list)
     prioritized_actions: List[str] = Field(default_factory=list)
+    recommended_actions: List[ActionProposal] = Field(default_factory=list)
+    needs_attention: List[str] = Field(default_factory=list)
+    missing_evidence: List[str] = Field(default_factory=list)
     evidence_ids: List[str] = Field(default_factory=list)
-    human_review_notes: List[str] = Field(default_factory=list)
+    human_review_notes: str = "Final approval and execution decisions remain with the human mentor/admin."
 
 
 class AgentTeamResponse(BaseModel):
-    run_id: str
-    project_id: str
-    status: Literal["completed", "failed"]
-    confidence: Optional[float] = None
-    plan: List[Dict[str, Any]]
-    tasks: List[WorkerResult]
+    model_config = ConfigDict(protected_namespaces=())
+
+    status: Literal["completed", "failed"] = "completed"
+    run_id: Optional[str] = None
+    workflow: str
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    requires_human_approval: bool = True
+    model_mode: Literal["model_backed", "deterministic_checks", "partial"] = "deterministic_checks"
+    plan: List[str] = Field(default_factory=list)
+    tasks: List[WorkerResult] = Field(default_factory=list)
     quality: QualityReport
     final_report: FinalReport
-    requires_human_approval: bool = True
-    usage: Dict[str, Any] = Field(default_factory=dict)
-    estimated_cost: float = Field(default=0, ge=0)
+    usage: Dict[str, int] = Field(default_factory=dict)
+    estimated_cost: float = 0.0
     error: Optional[str] = None
+
+
+class ChatMessageInput(BaseModel):
+    role: Literal["user", "assistant", "system"] = "user"
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AssistantChatRequest(BaseModel):
+    project_id: Optional[str] = None
+    user_role: Literal["student", "mentor", "admin"] = "student"
+    message: str = Field(min_length=1, max_length=4000)
+    workflow: WorkflowKey = "quick_assistant"
+    context: Dict[str, Any] = Field(default_factory=dict)
+    history: List[ChatMessageInput] = Field(default_factory=list)
+
+
+class AssistantChatResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
+    reply: str
+    workflow_used: str
+    model_mode: Literal["model_backed", "deterministic_checks"] = "deterministic_checks"
+    citations: List[Dict[str, Any]] = Field(default_factory=list)
+    missing_information: List[str] = Field(default_factory=list)
+    proposed_actions: List[ActionProposal] = Field(default_factory=list)
+    usage: Dict[str, int] = Field(default_factory=dict)
