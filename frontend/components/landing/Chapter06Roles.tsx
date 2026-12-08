@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   GraduationCap,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -24,9 +25,10 @@ interface RoleSlide {
   role: string;
   route: string;
   headline: string;
-  responsibility: string;
+  actionPerformed: string;
+  generatedArtifact: string;
+  handoffTarget: string;
   actions: string[];
-  handoff: string;
   icon: typeof GraduationCap;
   accent: string;
   previewTitle: string;
@@ -40,28 +42,25 @@ const ROLE_SLIDES: RoleSlide[] = [
     index: '01 / 03',
     role: 'Student',
     route: '/student',
-    headline: 'Execute the project lifecycle in one focused space.',
-    responsibility:
-      'Form or join groups, submit 1–3 candidate topics, log weekly progress with file evidence, run permitted AI Team reviews, and track verified marks.',
+    headline: '1. Student submits topics, weekly logbooks & AI drafts.',
+    actionPerformed: 'Team Atlas locks CAP-4821, submits 3 topics, and uploads Week 06 logbook.',
+    generatedArtifact: 'Packet #CAP-4821 · Topic Batch + Week 06 PDF + AI Review Run',
+    handoffTarget: 'Travels to Mentor Review Desk →',
     actions: [
-      'Create/join team with invite code & lock when 2+ members accept',
+      'Create/join group & lock once 2+ members accept',
       'Analyze problem statements across 7 AI scoring dimensions',
-      'Submit weekly logbooks (up to 10 MB) & read mentor feedback',
-      'Launch advisory AI Team runs & inspect verified evaluations',
+      'Submit weekly logbooks (10 MB magic-checked) & launch AI Team',
     ],
-    handoff: 'Submits proposals, logbooks, and AI runs → Mentor reviews',
     icon: GraduationCap,
     accent: 'from-blue-500/20 to-indigo-500/10 border-blue-200',
     previewTitle: 'Student Workspace · Team Atlas',
     previewStats: [
-      { label: 'Groups Joined', value: '1' },
-      { label: 'Logbooks Submitted', value: '6' },
-      { label: 'Pending Evaluations', value: '1' },
-      { label: 'Overall Score', value: '84%' },
+      { label: 'Group Lock', value: '3/4' },
+      { label: 'Logbooks', value: '6 Weeks' },
     ],
     previewRows: [
-      { left: 'Week 06 Logbook · MQTT Telemetry', right: 'Mentor reviewed', badge: 'Evaluated' },
-      { left: 'AI Team · Proposal Feasibility Run', right: 'Auditor 0.84', badge: 'Awaiting Approval' },
+      { left: 'Outgoing Packet → Topic Batch #1–3', right: 'Uniqueness 86/100', badge: 'Sent to Mentor' },
+      { left: 'Outgoing Packet → Week 06 Logbook', right: '2.1 MB verified', badge: 'Awaiting Review' },
     ],
   },
   {
@@ -69,28 +68,25 @@ const ROLE_SLIDES: RoleSlide[] = [
     index: '02 / 03',
     role: 'Mentor',
     route: '/mentor',
-    headline: 'Supervise allocated groups with full evidence and authority.',
-    responsibility:
-      'Review assigned teams, approve or reject candidate topics, grade weekly logbooks, submit structured evaluations, inspect AI risk scores, and approve AI Team outputs.',
+    headline: '2. Mentor receives the packet, approves work & governs AI.',
+    actionPerformed: 'Dr. M. Nair approves Topic #1, grades Week 06, checks risk (18%), and signs off on AI Team.',
+    generatedArtifact: 'Approved Topic + Graded Logbook + Verified Mark + Human AI Decision',
+    handoffTarget: 'Syncs to Admin Governance & Audit →',
     actions: [
-      'Approve 1 topic from a team batch (automatically closes sibling drafts)',
-      'Grade weekly logbooks and leave contextual revision notes',
-      'Inspect low/medium/high project risk scores & plagiarism signals',
-      'Make official Approve / Revise / Reject decisions on AI Team runs',
+      'Approve 1 candidate topic (auto-closes sibling drafts)',
+      'Grade logbooks & publish verified mid-term/final evaluations',
+      'Inspect low/medium/high risk scores & approve/reject AI Team runs',
     ],
-    handoff: 'Approves topics, grades logbooks & AI runs → Admin audits',
     icon: Users,
     accent: 'from-emerald-500/20 to-teal-500/10 border-emerald-200',
-    previewTitle: 'Mentor Control · Assigned Groups',
+    previewTitle: 'Mentor Desk · Incoming From Team Atlas',
     previewStats: [
       { label: 'Assigned Groups', value: '4' },
-      { label: 'Pending Reviews', value: '3' },
-      { label: 'Evaluations Done', value: '11' },
-      { label: 'Avg Score Given', value: '81%' },
+      { label: 'Avg Score', value: '84%' },
     ],
     previewRows: [
-      { left: 'Team Atlas · Adaptive Grid Telemetry', right: '2 logbooks pending', badge: 'In Progress' },
-      { left: 'Team Vega · Clinical Triage NLP', right: 'Risk: Medium (0.52)', badge: 'Review Risk' },
+      { left: 'Received: Topic #1 · Adaptive Grid Telemetry', right: 'Sibling drafts closed', badge: 'Approved' },
+      { left: 'Received: AI Team Run · Auditor 0.84', right: 'Human decision logged', badge: 'Signed Off' },
     ],
   },
   {
@@ -98,28 +94,25 @@ const ROLE_SLIDES: RoleSlide[] = [
     index: '03 / 03',
     role: 'Admin',
     route: '/admin',
-    headline: 'Govern users, allocations, audits, and AI operations institution-wide.',
-    responsibility:
-      'Onboard users via CSV/XLSX bulk import, allocate mentors, run AI smart team formation, monitor system analytics, audit activity, and broadcast notices.',
+    headline: '3. Admin audits the ecosystem, balances teams & exports.',
+    actionPerformed: 'Administrator reviews full audit logs, department analytics, AI team diversity & Excel exports.',
+    generatedArtifact: 'Complete Institutional Record · capstonex_groups.xlsx',
+    handoffTarget: 'Cycle Complete · Institutional Record Persisted ✓',
     actions: [
-      'Manage accounts & bulk-import cohorts via validated CSV/XLSX',
-      'Run AI Team Formation with diversity & skill-coverage balancing',
-      'Inspect full platform audit logs, risk alerts & ML Model Registry',
-      'Broadcast department-wide announcements & export Excel workbooks',
+      'Bulk import cohorts via validated CSV/XLSX & allocate mentors',
+      'Form skill-balanced teams with diversity ring scoring',
+      'Inspect audit logs, ML model registry, broadcasts & ExcelJS exports',
     ],
-    handoff: 'Provisions cohorts, allocates mentors & monitors governance',
     icon: ShieldCheck,
     accent: 'from-indigo-500/20 to-violet-500/10 border-indigo-200',
-    previewTitle: 'Admin Command · System Analytics',
+    previewTitle: 'Admin Command · Ecosystem Record',
     previewStats: [
-      { label: 'Users by Role', value: '3 Tiers' },
-      { label: 'Audit Trail', value: 'Live' },
-      { label: 'Smart Teams', value: 'Diversity' },
-      { label: 'Excel Export', value: '.xlsx' },
+      { label: 'Audit Trail', value: 'Verified' },
+      { label: 'Cohort Export', value: '.xlsx' },
     ],
     previewRows: [
-      { left: 'Bulk Cohort Import · Fall Capstone', right: 'Validated schema', badge: 'Completed' },
-      { left: 'AI Analytics · Model Registry', right: 'Health monitored', badge: 'Active' },
+      { left: 'Audit Event · Topic #1 & AI Approval Logged', right: 'Actor + timestamped', badge: 'Persisted' },
+      { left: 'Workbook Export · All Groups & Evaluations', right: 'ExcelJS generated', badge: 'Downloaded' },
     ],
   },
 ];
@@ -155,7 +148,7 @@ export default function Chapter06Roles() {
             pin: true,
             scrub: MOTION_TOKENS.scrub.tight,
             anticipatePin: 1,
-            end: () => `+=${track.offsetWidth * 0.65}`,
+            end: () => `+=${track.offsetWidth * 0.72}`,
             invalidateOnRefresh: true,
             onRefresh: (self) => {
               scrollRangeRef.current = { start: self.start, end: self.end };
@@ -198,24 +191,22 @@ export default function Chapter06Roles() {
       ref={sectionRef}
       id="chapter-roles"
       aria-labelledby="roles-heading"
-      className="relative overflow-hidden bg-[#F7F6F2] py-20 text-[#0F172A] lg:flex lg:min-h-screen lg:flex-col lg:justify-center lg:py-16"
+      className="relative overflow-hidden bg-[#F7F6F2] py-20 text-[#0F172A] lg:flex lg:min-h-screen lg:flex-col lg:justify-center lg:py-14"
     >
       <div className="mx-auto w-full max-w-[1320px] px-5 sm:px-8">
-        {/* Header & Accessible Role Switcher */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-700">
-              Chapter 06 · Three Role Experiences
+              Chapter 06 · Role-to-Role Handoffs
             </p>
             <h2 id="roles-heading" className="mt-4 font-display text-3xl leading-tight sm:text-5xl">
-              Three distinct workspaces, one shared record.
+              Watch one project hand off from Student → Mentor → Admin.
             </h2>
           </div>
 
-          {/* Clickable accessible controls (acts as alternative to horizontal scroll & mobile switcher) */}
           <div
             role="tablist"
-            aria-label="Select platform role"
+            aria-label="Select platform role handoff"
             className="flex flex-wrap items-center gap-2"
           >
             {ROLE_SLIDES.map((slide, idx) => {
@@ -236,7 +227,7 @@ export default function Chapter06Roles() {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{slide.role}</span>
-                  <span className="font-mono text-[10px] opacity-70">{slide.route}</span>
+                  {idx < 2 && <ArrowRight className="h-3 w-3 opacity-60" />}
                 </button>
               );
             })}
@@ -244,8 +235,8 @@ export default function Chapter06Roles() {
         </div>
       </div>
 
-      {/* Horizontal Track on Desktop / Clean Responsive Cards on Mobile & Tablet */}
-      <div className="mt-8 w-full overflow-hidden lg:mt-10">
+      {/* Horizontal Handoff Track */}
+      <div className="mt-8 w-full overflow-hidden lg:mt-8">
         <div
           ref={trackRef}
           className="mx-auto flex max-w-[1320px] flex-col gap-6 px-5 sm:px-8 lg:max-w-none lg:flex-row lg:gap-0 lg:px-0"
@@ -259,13 +250,12 @@ export default function Chapter06Roles() {
                 className="w-full shrink-0 lg:px-[max(2rem,calc((100vw-1320px)/2+2rem))]"
               >
                 <article className="grid items-stretch gap-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-[0_28px_70px_-32px_rgba(15,23,42,0.18)] sm:p-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-                  {/* Left Narrative */}
                   <div className="flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-3">
                         <span className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1 font-mono text-xs font-semibold text-white">
                           <Icon className="h-3.5 w-3.5 text-indigo-300" />
-                          {slide.role} Workspace
+                          {slide.role} · {slide.route}
                         </span>
                         <span className="font-mono text-xs text-slate-400">{slide.index}</span>
                       </div>
@@ -273,11 +263,17 @@ export default function Chapter06Roles() {
                       <h3 className="mt-5 font-display text-2xl leading-snug text-slate-900 sm:text-3xl">
                         {slide.headline}
                       </h3>
-                      <p className="mt-3 text-sm leading-6 text-slate-600">
-                        {slide.responsibility}
-                      </p>
 
-                      <ul className="mt-6 space-y-2.5">
+                      {/* Action -> Generated Object Box */}
+                      <div className="mt-4 space-y-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
+                        <p className="text-xs font-medium text-slate-800">{slide.actionPerformed}</p>
+                        <div className="flex items-center gap-2 font-mono text-[11px] font-bold text-indigo-700">
+                          <Send className="h-3.5 w-3.5 shrink-0" />
+                          <span>{slide.generatedArtifact}</span>
+                        </div>
+                      </div>
+
+                      <ul className="mt-5 space-y-2">
                         {slide.actions.map((action) => (
                           <li key={action} className="flex items-start gap-2.5 text-xs text-slate-700 sm:text-sm">
                             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
@@ -287,13 +283,15 @@ export default function Chapter06Roles() {
                       </ul>
                     </div>
 
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                      <span className="font-mono text-[11px] text-slate-500">{slide.handoff}</span>
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                      <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800">
+                        {slide.handoffTarget}
+                      </span>
                       <Link
                         href="/login"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-800"
                       >
-                        Try {slide.role} demo
+                        Try {slide.role} workspace
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
@@ -305,13 +303,13 @@ export default function Chapter06Roles() {
                       <div className="flex items-center justify-between border-b border-slate-900/10 pb-3">
                         <p className="font-mono text-xs font-bold text-slate-800">{slide.previewTitle}</p>
                         <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-[10px] text-slate-700">
-                          {slide.route}
+                          CAP-4821
                         </span>
                       </div>
 
                       <div className="mt-4 grid grid-cols-2 gap-3">
                         {slide.previewStats.map((st) => (
-                          <div key={st.label} className="rounded-xl border border-white/80 bg-white/90 p-3 shadow-xs">
+                          <div key={st.label} className="rounded-xl border border-white/80 bg-white/95 p-3.5 shadow-xs">
                             <p className="text-[11px] font-medium text-slate-500">{st.label}</p>
                             <p className="mt-1 font-display text-2xl text-slate-900">{st.value}</p>
                           </div>
@@ -335,30 +333,30 @@ export default function Chapter06Roles() {
                         </div>
                       ))}
 
-                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] font-mono text-slate-600">
-                        <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
+                      <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[10px] text-slate-600">
+                        <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
                           <Bot className="h-3 w-3 text-indigo-600" /> AI Team
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
+                        <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
                           <Bell className="h-3 w-3 text-indigo-600" /> Inbox
                         </span>
                         {slide.id === 'mentor' && (
-                          <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
+                          <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
                             <ShieldAlert className="h-3 w-3 text-amber-600" /> Risk Signals
                           </span>
                         )}
                         {slide.id === 'admin' && (
-                          <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
-                            <FileSpreadsheet className="h-3 w-3 text-emerald-600" /> ExcelJS Export
+                          <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
+                            <FileSpreadsheet className="h-3 w-3 text-emerald-600" /> ExcelJS
                           </span>
                         )}
                         {slide.id === 'student' && (
-                          <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
-                            <Sparkles className="h-3 w-3 text-indigo-600" /> 7-Dim Insights
+                          <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
+                            <Sparkles className="h-3 w-3 text-indigo-600" /> 7-Dim AI
                           </span>
                         )}
                         {slide.id === 'student' && (
-                          <span className="inline-flex items-center gap-1 rounded bg-white/70 px-2 py-0.5">
+                          <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5">
                             <BookOpen className="h-3 w-3 text-emerald-600" /> Logbook
                           </span>
                         )}

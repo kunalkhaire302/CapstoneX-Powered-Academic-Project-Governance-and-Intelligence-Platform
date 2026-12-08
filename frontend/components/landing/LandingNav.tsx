@@ -4,33 +4,33 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Menu, X } from 'lucide-react';
+import { STORY_CHAPTERS } from '@/lib/motion';
 import { useLandingMotion } from './MotionProvider';
 
 const NAV_LINKS = [
   { label: 'Problem', href: '#chapter-problem', code: '02' },
-  { label: 'Walkthrough', href: '#chapter-walkthrough', code: '04' },
-  { label: 'Workflow', href: '#chapter-workflow', code: '05' },
-  { label: 'Roles', href: '#chapter-roles', code: '06' },
-  { label: 'Intelligence', href: '#chapter-intelligence', code: '07' },
+  { label: 'Live Demo', href: '#chapter-walkthrough', code: '04' },
+  { label: 'Handoffs', href: '#chapter-roles', code: '06' },
+  { label: 'AI Team', href: '#chapter-intelligence', code: '07' },
+  { label: 'Architecture', href: '#chapter-ecosystem', code: '09' },
 ];
 
 export default function LandingNav() {
-  const { scrollTo } = useLandingMotion();
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const { scrollTo, activeChapterId, totalProgress } = useLandingMotion();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     const updateScroll = () => {
-      const top = window.scrollY;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      setScrolled(top > 36);
-      setScrollProgress(max > 0 ? Math.min(1, Math.max(0, top / max)) : 0);
+      setScrolled(window.scrollY > 36);
     };
     updateScroll();
     window.addEventListener('scroll', updateScroll, { passive: true });
     return () => window.removeEventListener('scroll', updateScroll);
   }, []);
+
+  const currentChapter =
+    STORY_CHAPTERS.find((c) => c.id === activeChapterId) || STORY_CHAPTERS[0];
 
   const handleAnchor = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     event.preventDefault();
@@ -47,39 +47,67 @@ export default function LandingNav() {
       }`}
     >
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-5 sm:px-8">
-        <Link
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollTo(0);
-          }}
-          className="group flex items-center gap-3 text-white focus-visible:outline-white"
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-white/10 transition-colors group-hover:border-indigo-400/50 group-hover:bg-indigo-500/20">
-            <Image src="/logo.png" alt="CapstoneX" width={20} height={20} className="h-5 w-5 object-contain brightness-0 invert" />
-          </span>
-          <span className="flex flex-col">
-            <span className="font-display text-lg leading-none tracking-tight text-white">CapstoneX</span>
-            <span className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">
-              Governance OS
+        <div className="flex items-center gap-4">
+          <Link
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollTo(0);
+            }}
+            className="group flex items-center gap-3 text-white focus-visible:outline-white"
+          >
+            <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-white/10 transition-colors group-hover:border-indigo-400/50 group-hover:bg-indigo-500/20">
+              <Image
+                src="/logo.png"
+                alt="CapstoneX"
+                width={20}
+                height={20}
+                className="h-5 w-5 object-contain brightness-0 invert"
+              />
             </span>
-          </span>
-        </Link>
+            <span className="flex flex-col">
+              <span className="font-display text-lg leading-none tracking-tight text-white">
+                CapstoneX
+              </span>
+              <span className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.22em] text-slate-400">
+                Governance OS
+              </span>
+            </span>
+          </Link>
+
+          {/* Documentary Telemetry Readout */}
+          <div
+            aria-live="polite"
+            className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-[10px] text-slate-300 xl:inline-flex"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="text-indigo-300">CH {currentChapter.code}</span>
+            <span className="text-white/30">/</span>
+            <span>{currentChapter.stageTag}</span>
+          </div>
+        </div>
 
         <nav aria-label="Story chapters" className="hidden items-center gap-1 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={(e) => handleAnchor(e, item.href)}
-              className="group flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <span className="font-mono text-[10px] text-indigo-400/80 group-hover:text-indigo-300">
-                {item.code}
-              </span>
-              <span>{item.label}</span>
-            </a>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const isCurrent = `#${activeChapterId}` === item.href;
+            return (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={(e) => handleAnchor(e, item.href)}
+                className={`group flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  isCurrent
+                    ? 'bg-white/10 text-white'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="font-mono text-[10px] text-indigo-400 group-hover:text-indigo-300">
+                  {item.code}
+                </span>
+                <span>{item.label}</span>
+              </a>
+            );
+          })}
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
@@ -113,7 +141,7 @@ export default function LandingNav() {
       <div className="h-[1.5px] w-full bg-white/[0.06]" aria-hidden="true">
         <div
           className="h-full bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 transition-[width] duration-75"
-          style={{ width: `${scrollProgress * 100}%` }}
+          style={{ width: `${Math.round(totalProgress * 1000) / 10}%` }}
         />
       </div>
 

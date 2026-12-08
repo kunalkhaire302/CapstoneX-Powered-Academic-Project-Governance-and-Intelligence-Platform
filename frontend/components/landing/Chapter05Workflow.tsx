@@ -1,56 +1,76 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
-import { CheckCircle2, FileCheck2, GitCommitHorizontal, Lock, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileCheck2,
+  GitCommitHorizontal,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { gsap, MOTION_BREAKPOINTS, MOTION_TOKENS, registerMotionPlugins } from '@/lib/motion';
 
 const WORKFLOW_STAGES = [
   {
     step: '01',
-    title: 'Group Created & Joined',
+    actor: 'Student Leader',
+    title: 'Create & Join Group',
     endpoint: 'POST /api/groups · /join',
     state: 'forming',
-    detail: 'Leader generates a group code; teammates accept invitations within max_members capacity.',
+    packet: 'Group CAP-4821 created',
+    detail: 'Invite code issued; teammates join within max_members limit.',
     icon: Users,
   },
   {
     step: '02',
-    title: 'Team Locked',
+    actor: 'Group Leader',
+    title: 'Lock Forming Team',
     endpoint: 'POST /api/groups/:id/lock',
     state: 'locked',
-    detail: 'Requires at least 2 accepted members and zero pending invitations before topics unlock.',
+    packet: '3 accepted · 0 pending',
+    detail: 'System verifies >= 2 accepted members before unlocking proposals.',
     icon: Lock,
   },
   {
     step: '03',
-    title: '1–3 Topic Batch & AI Check',
+    actor: 'Student + AI',
+    title: 'Submit 1–3 Topics',
     endpoint: 'POST /api/topics · /recommend',
     state: 'topics_submitted',
-    detail: 'Students submit candidate proposals scored across 7 dimensions and FAISS historical similarity.',
+    packet: 'Uniqueness 86/100 attached',
+    detail: 'Batch proposals scored across 7 dimensions and FAISS similarity.',
     icon: Sparkles,
   },
   {
     step: '04',
-    title: 'Mentor Allocated & Approved',
+    actor: 'Mentor / Admin',
+    title: 'Approve & Allocate',
     endpoint: 'PUT /api/topics/:id/approve',
     state: 'in_progress',
-    detail: 'Assigned mentor or admin approves one topic, rejecting siblings and activating project execution.',
+    packet: 'Topic #1 active · Siblings closed',
+    detail: 'Mentor allocates supervision and activates weekly logbooks.',
     icon: CheckCircle2,
   },
   {
     step: '05',
-    title: 'Weekly Logbooks & AI Team',
-    endpoint: 'POST /api/logbooks · /agent-team/runs',
+    actor: 'Student + AI Team',
+    title: 'Logbooks & 9-Agent Review',
+    endpoint: 'POST /api/logbooks · /agent-team',
     state: 'awaiting_approval',
-    detail: 'Teams log weekly milestones and launch 9-agent reviews gated by Quality Auditor and faculty sign-off.',
+    packet: 'Auditor 0.84 -> Mentor sign-off',
+    detail: 'Weekly evidence uploaded; Quality Auditor gates AI review for faculty.',
     icon: FileCheck2,
   },
   {
     step: '06',
-    title: 'Evaluations & Audit Record',
+    actor: 'Mentor + Audit Log',
+    title: 'Publish Verified Marks',
     endpoint: 'POST /api/evaluations · /audit-logs',
     state: 'evaluated',
-    detail: 'Mentors publish verified mid-term, viva, and final scores while every mutation stays traceable.',
+    packet: '82/95 verified · Logged',
+    detail: 'Published marks stay linked to group, mentor, and audit history.',
     icon: ShieldCheck,
   },
 ];
@@ -73,22 +93,31 @@ export default function Chapter05Workflow() {
       (context) => {
         const { desktop } = context.conditions as { desktop: boolean };
         const path = root.querySelector<SVGPathElement>('[data-workflow-path]');
+        const packetDot = root.querySelector<SVGCircleElement>('[data-workflow-packet]');
         const nodes = gsap.utils.toArray<HTMLElement>('[data-workflow-node]', root);
 
         if (path && desktop) {
           const length = path.getTotalLength();
           gsap.set(path, { strokeDasharray: length, strokeDashoffset: length });
 
-          gsap.to(path, {
-            strokeDashoffset: 0,
-            ease: 'none',
+          const flowTl = gsap.timeline({
             scrollTrigger: {
               trigger: root,
-              start: 'top 65%',
+              start: 'top 70%',
               end: 'bottom 60%',
               scrub: MOTION_TOKENS.scrub.tight,
             },
           });
+
+          flowTl.to(path, { strokeDashoffset: 0, ease: 'none' }, 0);
+          if (packetDot) {
+            flowTl.fromTo(
+              packetDot,
+              { attr: { cx: 80 } },
+              { attr: { cx: 1120 }, ease: 'none' },
+              0
+            );
+          }
         }
 
         gsap.fromTo(
@@ -129,29 +158,25 @@ export default function Chapter05Workflow() {
               Chapter 05 · End-to-End Lifecycle
             </p>
             <h2 id="workflow-heading" className="mt-5 font-display text-3xl leading-tight sm:text-5xl">
-              One action triggers a traceable chain of accountability.
+              Follow the CAP-4821 data packet from creation to evaluation.
             </h2>
           </div>
           <p className="max-w-md text-sm leading-6 text-slate-600">
-            Business rules enforced at the Express API boundary ensure groups cannot skip states
-            between formation, topic approval, weekly logs, and final grading.
+            Every state transition advances the project record along validated Express API rules,
+            carrying structured outputs into the next stage.
           </p>
         </div>
 
-        {/* SVG Animated Path + 6 Stage Nodes */}
+        {/* SVG Animated Conduit + Moving Packet + 6 Stage Nodes */}
         <div className="relative mt-14">
           <svg
             aria-hidden="true"
-            className="pointer-events-none absolute left-0 right-0 top-11 hidden h-16 w-full lg:block"
+            className="pointer-events-none absolute left-0 right-0 top-10 hidden h-16 w-full lg:block"
             viewBox="0 0 1200 64"
             fill="none"
             preserveAspectRatio="none"
           >
-            <path
-              d="M 80 32 L 1120 32"
-              stroke="#E2E8F0"
-              strokeWidth="2"
-            />
+            <path d="M 80 32 L 1120 32" stroke="#E2E8F0" strokeWidth="2" />
             <path
               data-workflow-path
               d="M 80 32 L 1120 32"
@@ -159,6 +184,7 @@ export default function Chapter05Workflow() {
               strokeWidth="2.5"
               strokeLinecap="round"
             />
+            <circle data-workflow-packet cx="80" cy="32" r="5" fill="#10B981" />
           </svg>
 
           <div data-workflow-grid className="relative z-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -170,7 +196,7 @@ export default function Chapter05Workflow() {
                   data-workflow-node
                   className="group rounded-2xl border border-slate-200 bg-[#F8FAFC] p-6 transition-all duration-300 hover:border-indigo-300 hover:bg-white hover:shadow-[0_18px_40px_-24px_rgba(79,70,229,0.28)]"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-200 bg-white text-indigo-600 shadow-xs transition-transform group-hover:scale-105">
                       <Icon className="h-4 w-4" />
                     </span>
@@ -179,13 +205,19 @@ export default function Chapter05Workflow() {
                     </span>
                   </div>
 
-                  <p className="mt-5 font-mono text-[11px] font-bold text-indigo-600">
-                    Stage {stage.step}
-                  </p>
-                  <h3 className="mt-1 font-display text-xl text-slate-900">{stage.title}</h3>
-                  <p className="mt-2.5 text-sm leading-6 text-slate-600">{stage.detail}</p>
+                  <div className="mt-4 flex items-center justify-between font-mono text-[11px]">
+                    <span className="font-bold text-indigo-600">Stage {stage.step}</span>
+                    <span className="text-slate-500">{stage.actor}</span>
+                  </div>
 
-                  <div className="mt-5 border-t border-slate-200/80 pt-3">
+                  <h3 className="mt-1.5 font-display text-xl text-slate-900">{stage.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{stage.detail}</p>
+
+                  <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 font-mono text-[10px] font-semibold text-indigo-800">
+                    Payload: {stage.packet}
+                  </div>
+
+                  <div className="mt-3 border-t border-slate-200/80 pt-2.5">
                     <code className="font-mono text-[10px] text-slate-500">{stage.endpoint}</code>
                   </div>
                 </article>

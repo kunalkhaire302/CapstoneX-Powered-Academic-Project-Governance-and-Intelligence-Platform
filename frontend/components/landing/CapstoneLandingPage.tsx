@@ -2,6 +2,7 @@
 
 import MotionProvider from './MotionProvider';
 import LandingNav from './LandingNav';
+import ChapterRail from './ChapterRail';
 import Chapter01Hero from './Chapter01Hero';
 import Chapter02Problem from './Chapter02Problem';
 import Chapter03Transformation from './Chapter03Transformation';
@@ -19,6 +20,7 @@ export default function CapstoneLandingPage() {
     <MotionProvider>
       <div className="min-h-screen bg-[#070B14] text-slate-900">
         <LandingNav />
+        <ChapterRail />
         <main id="main-content" className="overflow-x-clip">
           <Chapter01Hero />
           <Chapter02Problem />

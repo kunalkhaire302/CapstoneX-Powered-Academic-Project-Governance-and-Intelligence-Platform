@@ -2,95 +2,21 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   Bell,
+  CheckCircle2,
   FileSpreadsheet,
-  KeyRound,
+  GitBranch,
   Lock,
-  ShieldCheck,
   Sparkles,
   UploadCloud,
-  Users,
 } from 'lucide-react';
 import { gsap, MOTION_BREAKPOINTS, MOTION_TOKENS, registerMotionPlugins } from '@/lib/motion';
 
-interface FeatureBento {
-  id: string;
-  tag: string;
-  title: string;
-  benefit: string;
-  detail: string;
-  spec: string;
-  icon: typeof Lock;
-  span: string;
-  visualType: 'auth' | 'export' | 'teams' | 'notifications' | 'recovery';
-}
-
-const FEATURES: FeatureBento[] = [
-  {
-    id: 'security',
-    tag: 'Security & RBAC',
-    title: 'Authoritative API isolation & audit logging',
-    benefit: 'Every mutation is authenticated, role-checked, and logged.',
-    detail:
-      'Short-lived JWT access tokens, HttpOnly refresh cookies, optional Firebase ID-token verification, and controller-level ownership checks.',
-    spec: 'Express RBAC · audit_logs · Helmet + Rate Limit',
-    icon: Lock,
-    span: 'lg:col-span-7',
-    visualType: 'auth',
-  },
-  {
-    id: 'exports',
-    tag: 'Uploads & Reporting',
-    title: 'Magic-checked uploads & ExcelJS exports',
-    benefit: 'Keep deliverables safe and export cohort workbooks cleanly.',
-    detail:
-      '10 MB logbook attachments validated by extension, MIME, and magic bytes; mentors and admins export structured .xlsx group workbooks.',
-    spec: 'Multer + file-type · ExcelJS .xlsx',
-    icon: FileSpreadsheet,
-    span: 'lg:col-span-5',
-    visualType: 'export',
-  },
-  {
-    id: 'teams',
-    tag: 'Admin Operations',
-    title: 'CSV/XLSX bulk onboarding & AI team balancing',
-    benefit: 'Form balanced cohorts without manual spreadsheet matching.',
-    detail:
-      'Import institutional rosters via validated spreadsheets and assemble complementary teams scored for diversity and skill coverage.',
-    spec: '/admin/users · /admin/teams',
-    icon: Users,
-    span: 'lg:col-span-4',
-    visualType: 'teams',
-  },
-  {
-    id: 'notifications',
-    tag: 'Communication',
-    title: 'Unified notification inbox & admin broadcasts',
-    benefit: 'Ensure policy updates and mentor feedback are never missed.',
-    detail:
-      'Shared NotificationInbox across Student, Mentor, and Admin workspaces with read/unread tracking and institution-wide broadcasts.',
-    spec: '/notifications · /broadcast',
-    icon: Bell,
-    span: 'lg:col-span-4',
-    visualType: 'notifications',
-  },
-  {
-    id: 'recovery',
-    tag: 'Accountability & MLOps',
-    title: 'One-time recovery tokens & model registry',
-    benefit: 'Safe account recovery and transparent ML model tracking.',
-    detail:
-      '32-byte SHA-256 hashed reset tokens with 15-minute expiry alongside Admin visibility into model registry and retraining state.',
-    spec: '/reset-password · /admin/models',
-    icon: KeyRound,
-    span: 'lg:col-span-4',
-    visualType: 'recovery',
-  },
-];
-
 export default function Chapter08Features() {
   const sectionRef = useRef<HTMLElement>(null);
-  const [focusedId, setFocusedId] = useState<string>('security');
+  const [cascadeApproved, setCascadeApproved] = useState(true);
+  const [unreadDelivered, setUnreadDelivered] = useState(true);
 
   useLayoutEffect(() => {
     registerMotionPlugins();
@@ -104,21 +30,70 @@ export default function Chapter08Features() {
         animated: MOTION_BREAKPOINTS.noReducedMotion,
       },
       () => {
-        const cards = gsap.utils.toArray<HTMLElement>('[data-feature-tile]', root);
+        // Feature 1: Automation cascade domino steps
         gsap.fromTo(
-          cards,
-          { y: 14, opacity: 0.35 },
+          '[data-cascade-step]',
+          { x: -16, opacity: 0.35 },
+          {
+            x: 0,
+            opacity: 1,
+            stagger: 0.08,
+            duration: 0.4,
+            ease: MOTION_TOKENS.ease.editorial,
+            scrollTrigger: { trigger: '[data-feat-automation]', start: 'top 88%', once: true },
+          }
+        );
+
+        // Feature 2: Analytics raw-to-bar-chart scaleY growth
+        gsap.fromTo(
+          '[data-analytics-bar]',
+          { scaleY: 0.15, transformOrigin: 'bottom center' },
+          {
+            scaleY: 1,
+            stagger: 0.07,
+            duration: 0.65,
+            ease: MOTION_TOKENS.ease.cinematic,
+            scrollTrigger: { trigger: '[data-feat-analytics]', start: 'top 88%', once: true },
+          }
+        );
+
+        // Feature 3: Notification event packet slide
+        gsap.fromTo(
+          '[data-notif-packet]',
+          { x: -24, opacity: 0.3 },
+          {
+            x: 0,
+            opacity: 1,
+            duration: 0.55,
+            ease: MOTION_TOKENS.ease.snap,
+            scrollTrigger: { trigger: '[data-feat-notif]', start: 'top 88%', once: true },
+          }
+        );
+
+        // Feature 4: AI recommendation input-to-score bars
+        gsap.fromTo(
+          '[data-rec-bar]',
+          { scaleX: 0.1, transformOrigin: 'left center' },
+          {
+            scaleX: 1,
+            stagger: 0.08,
+            duration: 0.6,
+            ease: MOTION_TOKENS.ease.editorial,
+            scrollTrigger: { trigger: '[data-feat-rec]', start: 'top 88%', once: true },
+          }
+        );
+
+        // Feature 5: Reporting consolidation reveal
+        gsap.fromTo(
+          '[data-report-row]',
+          { y: 12, opacity: 0.35 },
           {
             y: 0,
             opacity: 1,
-            duration: 0.36,
-            stagger: 0.035,
+            stagger: 0.06,
+            duration: 0.42,
             ease: MOTION_TOKENS.ease.editorial,
-            scrollTrigger: {
-              trigger: root,
-              start: 'top 92%',
-              once: true,
-            },
+            scrollTrigger: { trigger: '[data-feat-report]', start: 'top 88%', once: true },
           }
         );
       },
@@ -139,112 +114,225 @@ export default function Chapter08Features() {
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <p className="inline-flex items-center gap-2 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-700">
-              Chapter 08 · Platform Capabilities
+              Chapter 08 · Intelligent Feature Mechanics
             </p>
             <h2 id="features-heading" className="mt-5 font-display text-3xl leading-tight sm:text-5xl">
-              Built for institutional rigor, down to every route.
+              Every capability moves the way it actually operates.
             </h2>
           </div>
           <p className="max-w-md text-sm leading-6 text-slate-600">
-            Select any capability tile to inspect the underlying safeguards, file checks, and
-            administrative tooling shipped across the platform.
+            Instead of generic feature cards, inspect the real operational behavior behind topic
+            cascades, cohort analytics, notification delivery, recommendations, and exports.
           </p>
         </div>
 
-        {/* Expanding Asymmetric Bento Composition */}
-        <div className="mt-12 grid gap-5 lg:grid-cols-12">
-          {FEATURES.map((feat) => {
-            const Icon = feat.icon;
-            const isFocused = focusedId === feat.id;
-            return (
-              <article
-                key={feat.id}
-                data-feature-tile
-                onMouseEnter={() => setFocusedId(feat.id)}
-                onFocus={() => setFocusedId(feat.id)}
-                onClick={() => setFocusedId(feat.id)}
-                tabIndex={0}
-                className={`group cursor-pointer rounded-3xl border p-6 transition-all duration-300 focus-visible:outline-indigo-600 sm:p-7 ${feat.span} ${
-                  isFocused
-                    ? 'border-indigo-400 bg-[#F8FAFC] shadow-[0_24px_60px_-28px_rgba(79,70,229,0.22)]'
-                    : 'border-slate-200 bg-[#F8FAFC]/60 hover:border-slate-300 hover:bg-white'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600">
-                    {feat.tag}
-                  </span>
-                  <span
-                    className={`grid h-10 w-10 place-items-center rounded-xl border transition-colors ${
-                      isFocused
-                        ? 'border-indigo-200 bg-indigo-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
-                </div>
-
-                <h3 className="mt-4 font-display text-2xl leading-snug text-slate-900">
-                  {feat.title}
+        <div className="mt-12 grid gap-6 lg:grid-cols-12">
+          {/* 1. Automation Cascade */}
+          <article
+            data-feat-automation
+            className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-7 lg:col-span-7"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                  <GitBranch className="h-3.5 w-3.5" /> Automation · Event Cascade
+                </span>
+                <h3 className="mt-2 font-display text-2xl text-slate-900">
+                  One approval updates three system states
                 </h3>
-                <p className="mt-2 text-sm font-medium text-slate-800">{feat.benefit}</p>
-                <p className="mt-2 text-xs leading-6 text-slate-600">{feat.detail}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCascadeApproved((v) => !v)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-800 hover:border-indigo-400"
+              >
+                {cascadeApproved ? 'Simulate Pending' : 'Trigger Approval'}
+              </button>
+            </div>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              When a mentor approves one candidate topic, CapstoneX activates the group, rejects
+              sibling proposals in the batch, and writes an audit record automatically.
+            </p>
 
-                {/* Contextual Interface Mini-Visual */}
-                <div className="mt-5 rounded-2xl border border-slate-200/90 bg-white p-3.5">
-                  {feat.visualType === 'auth' && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                        <ShieldCheck className="h-3.5 w-3.5" /> Bearer JWT + HttpOnly Cookie
-                      </span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                        authorizeRoles(&apos;mentor&apos;, &apos;admin&apos;)
-                      </span>
-                    </div>
-                  )}
-                  {feat.visualType === 'export' && (
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="inline-flex items-center gap-1.5 text-slate-700">
-                        <UploadCloud className="h-3.5 w-3.5 text-indigo-600" /> Magic bytes verified (&le; 10 MB)
-                      </span>
-                      <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
-                        groups_report.xlsx
-                      </span>
-                    </div>
-                  )}
-                  {feat.visualType === 'teams' && (
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="inline-flex items-center gap-1.5 text-indigo-700">
-                        <Sparkles className="h-3.5 w-3.5" /> Diversity & Skill Ring
-                      </span>
-                      <span className="rounded bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">
-                        CSV / XLSX Bulk
-                      </span>
-                    </div>
-                  )}
-                  {feat.visualType === 'notifications' && (
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="text-slate-700">Inbox · Unread state synced</span>
-                      <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">
-                        Admin Broadcast
-                      </span>
-                    </div>
-                  )}
-                  {feat.visualType === 'recovery' && (
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                      <span className="text-slate-700">SHA-256 One-Time Token</span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-600">
-                        15m TTL · Model Registry
-                      </span>
-                    </div>
-                  )}
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
+              {[
+                { label: 'Topic #1', state: cascadeApproved ? 'Approved' : 'Pending', ok: cascadeApproved },
+                { label: 'Sibling #2 & #3', state: cascadeApproved ? 'Auto-Rejected' : 'Open', ok: cascadeApproved },
+                { label: 'Group CAP-4821', state: cascadeApproved ? 'In Progress' : 'Topics Submitted', ok: cascadeApproved },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  data-cascade-step
+                  className={`rounded-2xl border p-3.5 transition-colors ${
+                    step.ok ? 'border-emerald-200 bg-white' : 'border-amber-200 bg-amber-50/40'
+                  }`}
+                >
+                  <p className="font-mono text-[10px] text-slate-500">{step.label}</p>
+                  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${step.ok ? 'text-emerald-600' : 'text-amber-500'}`} />
+                    {step.state}
+                  </p>
                 </div>
+              ))}
+            </div>
+          </article>
 
-                <p className="mt-3 font-mono text-[10px] text-slate-400">{feat.spec}</p>
-              </article>
-            );
-          })}
+          {/* 2. Analytics Raw -> Chart */}
+          <article
+            data-feat-analytics
+            className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-7 lg:col-span-5"
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+              <BarChart3 className="h-3.5 w-3.5" /> Analytics · Live Aggregation
+            </span>
+            <h3 className="mt-2 font-display text-2xl text-slate-900">
+              Database rows into cohort visibility
+            </h3>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              Aggregate group statuses and submission counts from{' '}
+              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800">
+                /api/analytics/system
+              </code>{' '}
+              without fabricated placeholder trends.
+            </p>
+
+            <div className="mt-5 flex h-32 items-end justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+              {[
+                { label: 'Forming', height: '38%', color: 'bg-slate-400' },
+                { label: 'Submitted', height: '62%', color: 'bg-amber-500' },
+                { label: 'Active', height: '88%', color: 'bg-indigo-600' },
+                { label: 'Evaluated', height: '74%', color: 'bg-emerald-500' },
+              ].map((bar) => (
+                <div key={bar.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                  <div
+                    data-analytics-bar
+                    className={`w-full max-w-[44px] rounded-t-lg ${bar.color}`}
+                    style={{ height: bar.height }}
+                  />
+                  <span className="font-mono text-[10px] text-slate-500">{bar.label}</span>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          {/* 3. Notifications Event -> Inbox */}
+          <article
+            data-feat-notif
+            className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-7 lg:col-span-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                <Bell className="h-3.5 w-3.5" /> Notifications
+              </span>
+              <button
+                type="button"
+                onClick={() => setUnreadDelivered((v) => !v)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] font-semibold text-slate-700"
+              >
+                {unreadDelivered ? 'Mark read' : 'Send notice'}
+              </button>
+            </div>
+            <h3 className="mt-2 font-display text-xl text-slate-900">
+              Shared inbox & admin broadcasts
+            </h3>
+            <p className="mt-2 text-xs leading-5 text-slate-600">
+              Events deliver directly into Student, Mentor, and Admin notification inboxes.
+            </p>
+
+            <div
+              data-notif-packet
+              className="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900">Week 06 Feedback Posted</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    unreadDelivered ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {unreadDelivered ? '1 Unread' : 'Read'}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                From Dr. M. Nair → Team Atlas (/student/notifications)
+              </p>
+            </div>
+          </article>
+
+          {/* 4. AI Recommendations Pipeline */}
+          <article
+            data-feat-rec
+            className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-7 lg:col-span-4"
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+              <Sparkles className="h-3.5 w-3.5" /> Problem Scoring
+            </span>
+            <h3 className="mt-2 font-display text-xl text-slate-900">
+              Inputs → 7-dim feasibility & novelty
+            </h3>
+            <p className="mt-2 text-xs leading-5 text-slate-600">
+              Problem statements pass through FAISS similarity and multi-axis scoring before
+              submission.
+            </p>
+            <div className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+              {[
+                { label: 'Domain Match', width: '88%' },
+                { label: 'Uniqueness', width: '81%' },
+                { label: 'Feasibility', width: '86%' },
+              ].map((row) => (
+                <div key={row.label} className="text-[11px]">
+                  <div className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>{row.label}</span>
+                    <span className="font-mono">{row.width}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      data-rec-bar
+                      className="h-full rounded-full bg-indigo-600"
+                      style={{ width: row.width }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          {/* 5. Reporting & Validation */}
+          <article
+            data-feat-report
+            className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 sm:p-7 lg:col-span-4"
+          >
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+              <FileSpreadsheet className="h-3.5 w-3.5" /> Security & Exports
+            </span>
+            <h3 className="mt-2 font-display text-xl text-slate-900">
+              Validated uploads & .xlsx workbooks
+            </h3>
+            <p className="mt-2 text-xs leading-5 text-slate-600">
+              Magic-byte checks on 10 MB uploads, SHA-256 reset tokens, and structured ExcelJS
+              exports.
+            </p>
+            <div className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 font-mono text-[10px]">
+              <div data-report-row className="flex items-center justify-between text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <UploadCloud className="h-3.5 w-3.5 text-indigo-600" /> Magic signature check
+                </span>
+                <span className="text-emerald-700">OK</span>
+              </div>
+              <div data-report-row className="flex items-center justify-between text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5 text-indigo-600" /> JWT + HttpOnly cookie
+                </span>
+                <span className="text-emerald-700">RBAC</span>
+              </div>
+              <div data-report-row className="flex items-center justify-between text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" /> capstonex_groups.xlsx
+                </span>
+                <span className="text-indigo-700">Ready</span>
+              </div>
+            </div>
+          </article>
         </div>
       </div>
     </section>

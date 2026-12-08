@@ -167,7 +167,7 @@ export default function Chapter07Intelligence() {
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-6 lg:flex-row lg:items-center">
             <div>
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-indigo-300">
-                AgentTeamWorkspace · /agent-team
+                AgentTeamWorkspace · Team Atlas (CAP-4821)
               </span>
               <h3 className="mt-1.5 font-display text-2xl text-white">
                 9-Agent Orchestration & Quality Auditor Gate
