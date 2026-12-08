@@ -194,6 +194,21 @@ export default function LoginPage() {
               <button id="login-submit" type="submit" disabled={loading} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-thunder text-sm font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:-translate-y-0.5 hover:bg-[#1c3147] disabled:cursor-not-allowed disabled:opacity-70">
                 {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> Signing you in…</> : <>Sign in securely <ArrowRight className="h-4 w-4" /></>}
               </button>
+              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <h2 className="font-semibold text-slate-900">Demo credentials</h2>
+                <dl className="mt-2 space-y-2">
+                  {demos.map(({ role, title, email }) => (
+                    <div key={role} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <dt className="text-slate-600">{title}</dt>
+                      <dd className="select-all break-all font-mono text-xs leading-5 text-slate-900">{email}</dd>
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-200 pt-2">
+                    <dt className="text-slate-600">Password for all roles</dt>
+                    <dd className="select-all font-mono text-xs leading-5 text-slate-900">{DEMO_PASSWORD}</dd>
+                  </div>
+                </dl>
+              </div>
             </form>
 
             {process.env.NEXT_PUBLIC_ENABLE_DEMO === 'true' && <div className="mt-6">
@@ -213,21 +228,6 @@ export default function LoginPage() {
                     </motion.button>
                   );
                 })}
-              </div>
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                <h2 className="font-semibold text-slate-900">Demo credentials</h2>
-                <dl className="mt-2 space-y-2">
-                  {demos.map(({ role, title, email }) => (
-                    <div key={role} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                      <dt className="text-slate-600">{title}</dt>
-                      <dd className="select-all break-all font-mono text-xs leading-5 text-slate-900">{email}</dd>
-                    </div>
-                  ))}
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-200 pt-2">
-                    <dt className="text-slate-600">Password for all roles</dt>
-                    <dd className="select-all font-mono text-xs leading-5 text-slate-900">{DEMO_PASSWORD}</dd>
-                  </div>
-                </dl>
               </div>
             </div>}
 
