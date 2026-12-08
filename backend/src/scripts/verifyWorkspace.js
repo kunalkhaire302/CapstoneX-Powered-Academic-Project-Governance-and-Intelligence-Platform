@@ -58,8 +58,24 @@ async function main() {
       await page.waitForURL(frontend + '/' + role);
       const route = { student: '/student/groups', mentor: '/mentor/reports', admin: '/admin/users' }[role];
       await page.goto(frontend + route);
-      if (role === 'student') await page.getByText(group.name,{ exact: true }).first().waitFor();
-      if (role === 'admin') await page.getByText(users.mentor.email,{ exact: true }).first().waitFor();
+      if (role === 'student') {
+        await page.getByText(group.name,{ exact: true }).first().waitFor();
+        await page.goto(frontend + '/student/workspace');
+        await page.getByRole('heading',{ name: group.name,exact:true }).waitFor();
+        assert.equal(await page.getByRole('button',{name:'Publish result'}).count(),0);
+      }
+      if (role === 'admin') {
+        await page.getByText(users.mentor.email,{ exact: true }).first().waitFor();
+        await page.goto(frontend + '/admin/academics');
+        await page.getByLabel('Unit name').fill('North campus');
+        await page.getByRole('button',{name:'Add unit',exact:true}).click();
+        await page.getByRole('cell',{name:'North campus',exact:true}).waitFor();
+        await page.getByLabel('Rubric name').fill('Final review');
+        await page.getByLabel('Criterion 1').fill('Evidence');
+        await page.getByLabel('Maximum points').fill('10');
+        await page.getByRole('button',{name:'Save rubric version'}).click();
+        await page.getByText('Rubric version saved.',{exact:true}).waitFor();
+      }
       if (role === 'mentor') {
         for (const [name, magic] of [['Download Excel export','PK'],['Download PDF report','%PDF']]) {
           const event = page.waitForEvent('download');
@@ -68,6 +84,15 @@ async function main() {
           const bytes = await fs.readFile(await download.path());
           assert.equal(bytes.subarray(0,magic.length).toString(),magic);
         }
+      }
+      if (role === 'mentor') {
+        await page.goto(frontend+'/mentor/schedule');
+        await page.getByLabel('Meeting title').fill('Proposal discussion');
+        const start=new Date(Date.now()+86400000);
+        const local=new Date(start.getTime()-start.getTimezoneOffset()*60000).toISOString().slice(0,16);
+        await page.getByLabel(/Start time/).fill(local);
+        await page.getByRole('button',{name:'Schedule meeting',exact:true}).click();
+        await page.getByRole('heading',{name:'Proposal discussion',exact:true}).waitFor();
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), role + ' layout overflows');
       sessions[role] = await page.evaluate(() => sessionStorage.getItem('capstonex_access_token'));

@@ -28,6 +28,9 @@ async function lockedGroup(where, actor, transaction) {
 async function reserveMember(group, studentId, actor, status, transaction) {
   if (group.status !== 'forming') reject(409, 'Group formation is closed.');
   await availableStudent(studentId, actor, transaction);
+  const [enrollments] = await sequelize.query('SELECT cohort_id FROM cohort_enrollments WHERE student_id=:student',
+    { replacements: {student: studentId}, transaction });
+  if ((group.cohort_id || enrollments.length) && group.cohort_id !== enrollments[0]?.cohort_id) reject(409, 'Group and student cohorts must match.');
   const count = await GroupMember.count({ where: {
     group_id: group.id, status: { [Op.in]: ['pending', 'accepted'] },
   }, transaction });
@@ -48,7 +51,9 @@ const createGroup = async (req, res, next) => {
 
     const group = await sequelize.transaction(async transaction => {
       await availableStudent(req.user.id, req.user, transaction, true);
+      const [enrollments] = await sequelize.query('SELECT cohort_id FROM cohort_enrollments WHERE student_id=:student', { replacements: { student:req.user.id }, transaction });
       const created = await Group.create({
+        cohort_id: enrollments[0]?.cohort_id || null,
         name, join_code, ...institutionScope(req.user), department: department || req.user.department,
         batch_year: batch_year || new Date().getFullYear(), max_members: max_members || 4, status: 'forming',
       }, { transaction });
@@ -153,22 +158,27 @@ const getGroup = async (req, res, next) => {
 /**
  * Update group details
  */
+async function assignMentor(group, id, actor, transaction) {
+  const mentor = await User.findOne({ where: { id, role:'mentor', is_active:true, ...institutionScope(actor) },
+    transaction, lock: transaction.LOCK.UPDATE });
+  if (!mentor) reject(404, 'Mentor not found.');
+  if (group.mentor_id !== id && mentor.mentor_capacity !== null) {
+    const used = await Group.count({ where: { mentor_id:id, status: { [Op.ne]:'archived' } },transaction });
+    if (used >= mentor.mentor_capacity) reject(409, 'Mentor capacity has been reached.');
+  }
+  await group.update({mentor_id:id}, {transaction});
+}
+
 const updateGroup = async (req, res, next) => {
   try {
-    const group = await Group.findOne({ where: { id: req.params.id, ...institutionScope(req.user) } });
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-
-    if (req.user.role !== 'admin') {
-      if (group.mentor_id !== req.user.id) return res.status(403).json({ error: 'You are not assigned to this group' });
-      if (req.body.mentor_id !== undefined || req.body.status !== undefined) return res.status(403).json({ error: 'Only administrators can reassign mentors or change group status' });
-    }
-
-    const { name, mentor_id, status } = req.body;
-    if (mentor_id && !await User.findOne({ where: { id: mentor_id, role: 'mentor', is_active: true, ...institutionScope(req.user) } })) {
-      return res.status(404).json({ error: 'Mentor not found.' });
-    }
-    await group.update({ name: name || group.name, mentor_id: mentor_id || group.mentor_id, status: status || group.status });
-
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({id:req.params.id},req.user,transaction);
+      const { mentor_id,name,status } = req.body;
+      if (req.user.role !== 'admin' && (target.mentor_id !== req.user.id || mentor_id !== undefined || status !== undefined)) reject(403, 'Administrator permission required.');
+      if (target.status === 'archived' || status === 'archived') reject(409,'Use project archival for finalized records.');
+      if (mentor_id) await assignMentor(target,mentor_id,req.user,transaction);
+      return target.update({ ...(name && {name}), ...(status && {status}) },{transaction});
+    });
     await createAuditLog({ userId: req.user.id, action: 'group.updated', entityType: 'group', entityId: group.id, ipAddress: req.ip });
     res.json(group);
   } catch (error) {
@@ -252,14 +262,12 @@ const allocateMentor = async (req, res, next) => {
     const { mentor_id } = req.body;
     const group_id = req.params.id;
 
-    const group = await Group.findOne({ where: { id: group_id, ...institutionScope(req.user) } });
-    if (!group) return res.status(404).json({ error: 'Group not found' });
-    if (group.status !== 'topics_submitted') return res.status(400).json({ error: 'Group must submit topics before mentor allocation' });
-
-    const mentor = await User.findOne({ where: { id: mentor_id, role: 'mentor', is_active: true, ...institutionScope(req.user) } });
-    if (!mentor) return res.status(404).json({ error: 'Mentor not found' });
-
-    await group.update({ mentor_id });
+    const group = await sequelize.transaction(async transaction => {
+      const target = await lockedGroup({ id: group_id }, req.user, transaction);
+      if (target.status !== 'topics_submitted') reject(409, 'Group must submit proposals before allocation.');
+      await assignMentor(target, mentor_id, req.user, transaction);
+      return target;
+    });
     await createAuditLog({ userId: req.user.id, action: 'group.mentor_allocated', entityType: 'group', entityId: group.id, metadata: { mentor_id }, ipAddress: req.ip });
 
     res.json({ message: 'Mentor allocated successfully', group });

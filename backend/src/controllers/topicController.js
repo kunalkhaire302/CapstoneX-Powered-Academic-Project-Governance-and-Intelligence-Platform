@@ -83,4 +83,22 @@ function review(approved) {
   };
 }
 
-module.exports = { submitTopic, listTopics, approveTopic: review(true), rejectTopic: review(false) };
+async function reviseTopic(req,res,next) {
+  try {
+    const revised=await sequelize.transaction(async transaction=>{
+      const topic=await Topic.findByPk(req.params.id,{transaction});
+      if (!topic) deny(404,'Topic not found.');
+      const group=await lockGroup(req.user,topic.group_id,transaction);
+      if (!await GroupMember.findOne({where:{group_id:group.id,student_id:req.user.id,status:'accepted'},transaction})) deny(403,'Membership required.');
+      await topic.reload({transaction});
+      if (group.status!=='topics_submitted' || topic.status!=='revision_requested') deny(409,'Revision is closed.');
+      await createAuditLog({transaction,userId:req.user.id,action:'topic.revised',entityType:'topic',entityId:topic.id,
+        metadata:{previous_title:topic.title,previous_abstract:topic.abstract,feedback:topic.rejection_reason}});
+      return topic.update({...req.body,status:'submitted',submitted_at:new Date(),rejection_reason:null,
+        ai_scores:{},ai_suggestions:{},analysis_state:'queued',analysis_due:new Date(),analysis_attempt:0,analysis_claim:null,analysis_evidence:null},{transaction});
+    });
+    res.json({topic:revised});
+  } catch(error){next(error);}
+}
+
+module.exports = { reviseTopic, submitTopic, listTopics, approveTopic: review(true), rejectTopic: review(false) };

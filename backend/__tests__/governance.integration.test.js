@@ -53,6 +53,11 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect((await api('post',`/groups/${group.id}/allocate-mentor`,mentor).send({ mentor_id: mentor.id })).status).toBe(403);
     expect((await api('post',`/groups/${group.id}/allocate-mentor`,admin).send({ mentor_id: mentor.id })).status).toBe(200);
     expect((await api('put',`/topics/${topics[0].id}/approve`,otherAdmin)).status).toBe(404);
+    const revision = await api('put',`/topics/${topics[0].id}/reject`,mentor).send({reason:'Explain validation.',request_revision:true});
+    expect(revision.body.topic.status).toBe('revision_requested');
+    const revised={title:'Revised proposal',abstract:'Document a validation method and review the results.'};
+    expect((await api('put',`/topics/${topics[0].id}/revise`,outsider).send(revised)).status).toBe(404);
+    expect((await api('put',`/topics/${topics[0].id}/revise`,leader).send(revised)).body.topic.status).toBe('submitted');
     const decisions = await Promise.all(topics.map(t => api('put',`/topics/${t.id}/approve`,mentor)));
     expect(decisions.map(r => r.status).sort()).toEqual([200,409]);
     const selected = await models.Topic.findAll({ where: { group_id: group.id, status: 'approved' } });
@@ -91,6 +96,66 @@ run('academic governance with PostgreSQL and signed sessions', () => {
     expect(saved.status).toBe(201);
     expect((await api('put',`/evaluations/${saved.body.evaluation.id}`,mentor).send({ total_score: 12 })).status).toBe(400);
     expect((await api('get','/evaluations',otherAdmin)).body.data).toHaveLength(0);
+  });
+
+  test('institution hierarchy, term enrollment and group scope agree across API and database', async () => {
+    const create = (kind,name,fields={}) => api('post','/academic/units',admin).send({kind,name,...fields});
+    const campus = await create('campus','North');
+    expect(campus.status).toBe(201);
+    const department = await create('department','Computing',{parent_id:campus.body.unit.id});
+    const program = await create('program','Software Engineering',{parent_id:department.body.unit.id});
+    const term = await create('term','Autumn');
+    const cohort = await create('cohort','Section A',{parent_id:program.body.unit.id,term_id:term.body.unit.id});
+    expect(cohort.status).toBe(201);
+    expect((await api('post','/academic/units',otherAdmin).send({kind:'department',name:'Foreign link',parent_id:campus.body.unit.id})).status).toBe(400);
+    expect((await api('get','/academic',mentor)).status).toBe(403);
+    const student = await models.User.create({name:'Enrollee',role:'student',email:`enroll-${tag}@example.org`,institution_id:admin.institution_id});
+    const payload = {student_id:student.id,cohort_id:cohort.body.unit.id};
+    expect((await api('post','/academic/enrollments',otherAdmin).send(payload)).status).toBe(404);
+    expect((await api('post','/academic/enrollments',admin).send(payload)).status).toBe(201);
+    const created = await api('post','/groups',student).send({name:'Enrolled team'});
+    expect(created.body.group.cohort_id).toBe(cohort.body.unit.id);
+    expect((await api('get','/academic',otherAdmin)).body.units).toHaveLength(0);
+    expect((await api('get',`/groups/${created.body.group.id}/workspace`,mentor)).status).toBe(404);
+    await expect(models.GroupMember.create({group_id:created.body.group.id,student_id:outsider.id,status:'pending'})).rejects.toThrow();
+  });
+
+  test('capacity, calendar conflicts, dated deadlines and published rubric results use persisted state', async () => {
+    const capacity = n => api('put',`/academic/mentors/${mentor.id}/capacity`,admin).send({capacity:n});
+    expect((await capacity(0)).status).toBe(409);
+    expect((await capacity(1)).status).toBe(200);
+    const waiting = await models.Group.create({name:'Waiting',status:'topics_submitted',institution_id:mentor.institution_id});
+    expect((await api('post',`/groups/${waiting.id}/allocate-mentor`,admin).send({mentor_id:mentor.id})).status).toBe(409);
+    const start = new Date(Date.now()+86400000);
+    const meeting={group_id:group.id,title:'Proposal review',scheduled_at:start.toISOString(),duration_minutes:30};
+    const schedule = () => api('post','/meetings',mentor).send(meeting);
+    expect((await Promise.all([schedule(),schedule()])).map(r=>r.status).sort()).toEqual([201,409]);
+    const window={from:new Date(+start-60000).toISOString(),to:new Date(+start+86400000).toISOString()};
+    expect((await api('get','/meetings',mentor).query(window)).body.data).toHaveLength(1);
+    const due_at=new Date(Date.now()-1000).toISOString();
+    expect((await api('put',`/academic/groups/${group.id}/deadlines`,admin).send({week_number:1,due_at})).status).toBe(200);
+    const book=await api('post','/logbooks',leader).send({group_id:group.id,week_number:1,title:'Progress record',content:'Completed the proposal review.'});
+    expect(book.status).toBe(201);
+    expect((await api('put',`/logbooks/${book.body.logbook.id}/submit`,leader)).body.logbook.status).toBe('late');
+    const definition={name:'Final review',criteria:[{label:'Design',maximum:6},{label:'Evidence',maximum:4}]};
+    const rubric=await api('post','/assessment/rubrics',admin).send(definition);
+    expect(rubric.status).toBe(201);
+    expect((await api('post','/assessment/rubrics',admin).send(definition)).body.rubric.version).toBe(2);
+    const submit=marks=>api('post','/evaluations',mentor).send({group_id:group.id,type:'final',rubric_id:rubric.body.rubric.id,marks});
+    expect((await submit([7,0])).status).toBe(400);
+    const row=(await submit([3,2])).body.evaluation;
+    expect([row.total_score,row.max_score,row.rubric_json.version]).toEqual([5,10,1]);
+    expect((await api('get','/evaluations',leader)).body.data).toHaveLength(0);
+    expect((await api('post',`/assessment/evaluations/${row.id}/publish`,otherAdmin)).status).toBe(404);
+    const archive=()=>api('post',`/assessment/groups/${group.id}/archive`,admin);
+    expect((await archive()).status).toBe(409);
+    const drafts=await models.Evaluation.findAll({where:{group_id:group.id}});
+    for(const draft of drafts) expect((await api('post',`/assessment/evaluations/${draft.id}/publish`,admin)).status).toBe(200);
+    expect((await api('get','/evaluations',leader)).body.data.map(e=>e.id)).toContain(row.id);
+    expect((await api('put',`/evaluations/${row.id}`,mentor).send({total_score:1})).status).toBe(409);
+    expect((await archive()).body.archive.record.evaluations).toHaveLength(drafts.length);
+    expect((await archive()).status).toBe(200);
+    expect((await api('get',`/groups/${group.id}/workspace`,leader)).body.group.status).toBe('archived');
   });
 
   test('deactivation, reactivation and logout invalidate older local credentials', async () => {

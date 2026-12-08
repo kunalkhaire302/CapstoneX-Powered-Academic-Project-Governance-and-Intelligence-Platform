@@ -1,5 +1,5 @@
 const { institutionScope } = require('../utils/authorization');
-const { Logbook, LogbookFeedback, User, Group, GroupMember } = require('../models');
+const { sequelize, Logbook, LogbookFeedback, User, Group, GroupMember } = require('../models');
 const { parsePagination, paginatedResponse } = require('../utils/pagination');
 const { createAuditLog } = require('../utils/auditLog');
 const { uploadToCloudinary } = require('../utils/cloudinary');
@@ -38,16 +38,10 @@ const submitLogbook = async (req, res, next) => {
       return res.status(409).json({ error: 'Only draft or revision-requested logbooks can be submitted.' });
     }
     
-    // Deadline validation: check if submitted after Friday 11:59 PM of the current week
+    const [deadlines] = await sequelize.query('SELECT due_at FROM logbook_deadlines WHERE group_id=:group AND week_number=:week',
+      { replacements: { group:logbook.group_id, week:logbook.week_number } });
     const now = new Date();
-    const dayOfWeek = now.getDay(); // 0 is Sunday, 5 is Friday, 6 is Saturday
-    let status = 'on_time';
-    
-    // If it is Saturday (6) or Sunday (0), it is considered late for that week's sprint.
-    if (dayOfWeek === 6 || dayOfWeek === 0) {
-      status = 'late';
-    }
-
+    const status = deadlines.length ? (now > deadlines[0].due_at ? 'late' : 'on_time') : 'submitted';
     await logbook.update({ status, submitted_at: now });
     await createAuditLog({ userId: req.user.id, action: `logbook.submitted_${status}`, entityType: 'logbook', entityId: logbook.id, ipAddress: req.ip });
     res.json({ message: `Logbook submitted (${status}).`, logbook });

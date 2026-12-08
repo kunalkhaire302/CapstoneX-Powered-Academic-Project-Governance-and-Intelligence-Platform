@@ -15,6 +15,7 @@ router.post('/:id/lock', checkRole('student', 'admin'), lockGroup);
 router.post('/:id/allocate-mentor', checkRole('admin'), validate(Joi.object({ mentor_id: Joi.string().uuid().required() })), allocateMentor);
 router.get('/', listGroups);
 router.get('/:id', getGroup);
+router.get('/:id/workspace', require('../controllers/workspaceController'));
 router.put('/:id', checkRole('admin', 'mentor'), updateGroup);
 
 module.exports = router;

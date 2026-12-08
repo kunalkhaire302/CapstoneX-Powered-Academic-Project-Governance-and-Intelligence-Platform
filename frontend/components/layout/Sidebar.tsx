@@ -36,6 +36,7 @@ interface NavItem {
 
 const roleNavItems: Record<string, NavItem[]> = {
   student: [
+    { label: 'Project workspace', href: '/student/workspace', icon: <BookOpen /> },
     { label: 'Dashboard', href: '/student', icon: <LayoutDashboard /> },
     { label: 'My Groups', href: '/student/groups', icon: <Users /> },
     { label: 'Topics', href: '/student/topics', icon: <FileText /> },
@@ -46,6 +47,7 @@ const roleNavItems: Record<string, NavItem[]> = {
     { label: 'Notifications', href: '/student/notifications', icon: <Bell /> },
   ],
   mentor: [
+    { label: 'Project workspace', href: '/mentor/workspace', icon: <BookOpen /> },
     { label: 'Dashboard', href: '/mentor', icon: <LayoutDashboard /> },
     { label: 'Groups', href: '/mentor/groups', icon: <Users /> },
     { label: 'Logbook Review', href: '/mentor/logbook-review', icon: <BookOpen /> },
@@ -57,6 +59,8 @@ const roleNavItems: Record<string, NavItem[]> = {
     { label: 'Notifications', href: '/mentor/notifications', icon: <Bell /> },
   ],
   admin: [
+    { label: 'Project workspace', href: '/admin/workspace', icon: <BookOpen /> },
+    { label: 'Academic settings', href: '/admin/academics', icon: <BookOpen /> },
     { label: 'Dashboard', href: '/admin', icon: <LayoutDashboard /> },
     { label: 'Users', href: '/admin/users', icon: <Users /> },
     { label: 'Audit Log', href: '/admin/audit', icon: <FileText /> },

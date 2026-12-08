@@ -116,6 +116,8 @@ app.get('/api/ready', async (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/assessment', require('./routes/assessmentRoutes'));
+app.use('/api/academic', require('./routes/academicRoutes'));
 app.use('/api/meetings', require('./routes/meetingRoutes'));
 app.use('/api/topics', topicRoutes);
 app.use('/api/logbooks', logbookRoutes);

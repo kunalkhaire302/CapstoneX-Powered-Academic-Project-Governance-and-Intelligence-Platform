@@ -20,12 +20,12 @@ const getStudentDashboard = async (req, res, next) => {
 
     // 3. Evaluations (Pending vs Completed)
     const pendingEvaluationsCount = await Evaluation.count({
-      where: { student_id: studentId, total_score: null }
+      where: { published_at: { [Op.ne]: null }, student_id: studentId, total_score: null }
     });
     
     // Calculate overall score (average of completed evaluations)
     const completedEvaluations = await Evaluation.findAll({
-      where: { student_id: studentId, total_score: { [Op.ne]: null } },
+      where: { published_at: { [Op.ne]: null }, student_id: studentId, total_score: { [Op.ne]: null } },
       attributes: ['total_score', 'max_score']
     });
     
