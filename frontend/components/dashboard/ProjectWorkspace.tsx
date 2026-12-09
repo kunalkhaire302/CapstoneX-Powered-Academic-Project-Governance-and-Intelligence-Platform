@@ -2,6 +2,7 @@
 
 import { useEffect, useState, FormEvent } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import Deliverables, { type Deliverable } from './Deliverables';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import api from '@/lib/api';
@@ -10,7 +11,7 @@ type Role = 'admin'|'mentor'|'student';
 type Group = {id:string;name:string;status:string;mentor?:{name:string}};
 type Topic = {id:string;title:string;abstract:string;status:string;rejection_reason?:string};
 type Grade = {id:string;type:string;total_score:number;max_score:number;published_at:string|null;evaluated_student?:{name:string}};
-type RecordData = {group:Group;topics:Topic[];evaluations:Grade[];deadlines:{week_number:number;due_at:string}[];
+type RecordData = {group:Group;deliverables:Deliverable[];topics:Topic[];evaluations:Grade[];deadlines:{week_number:number;due_at:string}[];
   meetings:{id:string;title:string;scheduled_at:string}[];logbooks:{id:string;title:string;week_number:number;status:string}[];
   events:{id:string;action:string;createdAt:string}[]};
 const field='mt-1 block w-full rounded-md border border-slate-300 p-2 text-base';
@@ -85,6 +86,7 @@ export default function ProjectWorkspace({role}:{role:Role}) {
           {record.meetings.map(m=><p className="mt-2" key={m.id}>{m.title} · {date(m.scheduled_at)}</p>)}
           {record.deadlines.map(d=><p className="mt-2" key={d.week_number}>Week {d.week_number} logbook due · {date(d.due_at)}</p>)}
           {record.logbooks.map(l=><p className="mt-2 border-t pt-2" key={l.id}>Week {l.week_number} · {l.title} · {l.status.replace(/_/g,' ')}</p>)}</Card></div>
+      <Deliverables rows={record.deliverables || []} group={id} archived={record.group.status==='archived'} busy={busy} act={act}/>
       <Card><h2 className="font-semibold">Assessment results</h2>
         {!record.evaluations.length && <p className="mt-2">No results available.</p>}
         {record.evaluations.map(g=><div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2" key={g.id}>

@@ -52,7 +52,7 @@ async function getAIServiceReadiness({ refresh = false } = {}) {
   if (!AI_SERVICE_URL) {
     return { available: false, reason: 'AI service is not configured. Set AI_SERVICE_URL to a deployed service.' };
   }
-  if (process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1|\[?::1\]?/i.test(AI_SERVICE_URL)) {
+  if (process.env.CAPSTONEX_SANDBOX !== '1' && process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1|\[?::1\]?/i.test(AI_SERVICE_URL)) {
     return { available: false, reason: 'AI_SERVICE_URL points to localhost, which is not the deployed AI service.' };
   }
   if (!AI_INTERNAL_SECRET) {
@@ -425,7 +425,8 @@ async function createGovernedRun({ user, groupId, workflow, objective, context =
     throw err;
   }
 
-  await assertAIServiceReady();
+  const localCheck = process.env.CAPSTONEX_SANDBOX === '1' && !(await getAIServiceReadiness({refresh:false})).available;
+  if (!localCheck) await assertAIServiceReady();
 
   const resolvedWorkflow = workflow ? getWorkflowDefinition(workflow) : classifyIntentToWorkflow(objective);
   const effectiveObjective = objective && objective.trim().length >= 10
@@ -457,6 +458,22 @@ async function createGovernedRun({ user, groupId, workflow, objective, context =
     }
   }
 
+  if (localCheck) {
+    const evidence = snapshot.evidence_manifest;
+    const summary = snapshot.verified_db;
+    const report = {
+      executive_summary: `Deterministic project check for ${summary.group.name}. The project is ${summary.group.status}, with ${summary.logbooks_summary.total_submitted} recorded submissions.`,
+      strengths: evidence.filter(e => e.record_type === 'topic' || e.record_type === 'logbook').slice(0,3).map(e => e.title),
+      risks: snapshot.missing_information, missing_evidence: snapshot.missing_information, citations: evidence.slice(0,8),
+      decision: 'awaiting_review', recommended_actions: [],
+    };
+    const check = await AgentRun.create({group_id:groupId,created_by:user.id,workflow:resolvedWorkflow.key,objective:effectiveObjective,
+      status:'awaiting_approval',current_stage:'human_review',model_mode:'deterministic_checks',selected_agents:[],
+      idempotency_key:idempotencyKey,context_version:snapshot.context_version,context_snapshot_json:snapshot,final_report_json:report,
+      completed_at:new Date()});
+    await recordRunEvent(check.id,'human_review','checks_completed','Completed database evidence checks. Available for human review.');
+    return { run:await getAccessibleRun(user,check.id),deduplicated:false };
+  }
   const run = await AgentRun.create({
     group_id: groupId,
     created_by: user.id,

@@ -1,8 +1,10 @@
 'use client';
 
+import { profileStorage } from '@/lib/demo';
 import { useState, useEffect, createContext, useContext } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import api, { setStoredAccessToken } from '@/lib/api';
+import DemoBanner from './DemoBanner';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { UserProfile } from '../ui/SettingsModal';
@@ -49,10 +51,10 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
     api.get('/auth/profile').then(({ data }) => {
       if (cancelled) return;
       if (!['student', 'mentor', 'admin'].includes(data.user?.role)) throw new Error('Invalid role');
-      localStorage.setItem('user', JSON.stringify(data.user));
+      profileStorage().setItem('user', JSON.stringify(data.user));
       if (data.user.role !== role) { router.replace(`/${data.user.role}`); return; }
       setUserProfile({name:data.user.name,email:data.user.email,role:data.user.role,bio:data.user.bio || ''});
-      localStorage.removeItem(`capstonex_user_profile_${role}`);
+      profileStorage().removeItem(`capstonex_user_profile_${role}`);
       setNeedsInstitution(!data.user.institution_id);
       setIsAuthorized(true);
     }).catch(() => {
@@ -115,6 +117,7 @@ export default function DashboardLayout({ children, role = 'student', title = 'D
           setUserProfile={setUserProfile}
         />
 
+        <DemoBanner />
         <main id="main-content" className="flex-1 overflow-y-auto w-full focus:outline-none" role="main" tabIndex={-1}>
           <div key={pathname} className="page-reveal max-w-7xl mx-auto w-full min-h-full p-4 sm:p-6 lg:p-8 xl:p-10">
             <UserProfileContext.Provider value={{ userProfile, setUserProfile }}>

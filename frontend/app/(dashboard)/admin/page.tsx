@@ -17,7 +17,7 @@ function getGreeting() {
 }
 
 interface Analytics {
-  overview: { totalUsers: number; totalGroups: number; totalTopics: number; totalLogbooks: number; totalEvaluations: number };
+  overview: { activeUsers: number; activeGroups: number; topicsSubmitted: number; totalLogbooks: number; totalEvaluations: number };
   usersByRole: { role: string; count: string }[];
   groupsByStatus: { status: string; count: string }[];
   recentActivity: { submissionsLast7Days: number; evaluationsThisMonth: number };
@@ -67,8 +67,8 @@ export default function AdminDashboardPage() {
   };
 
   const statCards = [
-    { label: 'Total Users', value: stats?.totalUsers ?? '—', trend: { value: 0, positive: true }, change: `${stats?.totalUsers || 0} active`, icon: <Users className="w-6 h-6" />, iconBg: 'bg-blue-50 text-blue-600' },
-    { label: 'Active Groups', value: stats?.totalGroups ?? '—', trend: { value: 0, positive: true }, change: `${analytics?.groupsByStatus?.find(g => g.status === 'in_progress')?.count || 0} in progress`, icon: <Activity className="w-6 h-6" />, iconBg: 'bg-emerald-50 text-emerald-600' },
+    { label: 'Active Users', value: stats?.activeUsers ?? '—', trend: { value: 0, positive: true }, change: `${stats?.activeUsers || 0} active`, icon: <Users className="w-6 h-6" />, iconBg: 'bg-blue-50 text-blue-600' },
+    { label: 'Active Groups', value: stats?.activeGroups ?? '—', trend: { value: 0, positive: true }, change: `${analytics?.groupsByStatus?.find(g => g.status === 'project_active')?.count || 0} in progress`, icon: <Activity className="w-6 h-6" />, iconBg: 'bg-emerald-50 text-emerald-600' },
     { label: 'Submissions (7d)', value: analytics?.recentActivity?.submissionsLast7Days ?? '—', trend: { value: 0, positive: true }, change: 'Last 7 days', icon: <FileText className="w-6 h-6" />, iconBg: 'bg-amber-50 text-amber-600' },
     { label: 'Evaluations', value: analytics?.recentActivity?.evaluationsThisMonth ?? '—', trend: { value: 0, positive: true }, change: 'This month', icon: <CheckCircle className="w-6 h-6" />, iconBg: 'bg-violet-50 text-violet-600' },
   ];
@@ -108,7 +108,7 @@ export default function AdminDashboardPage() {
           <h3 className="text-lg font-display font-semibold text-cx-text mb-5">Users by Role</h3>
           <div className="space-y-4">
             {(analytics?.usersByRole || []).map((r, i) => {
-              const total = analytics?.overview?.totalUsers || 1;
+              const total = analytics?.overview?.activeUsers || 1;
               const pct = Math.round((parseInt(r.count) / total) * 100);
               const cfg = roleConfig[r.role] || { color: 'bg-slate-400', bg: 'bg-cx-bg-muted' };
               return (
@@ -134,12 +134,12 @@ export default function AdminDashboardPage() {
           <h3 className="text-lg font-display font-semibold text-cx-text mb-5">Quick Actions</h3>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { label: 'Manage Users', sub: 'CRUD + CSV Import', href: '/admin/users', icon: <Users className="w-5 h-5 text-blue-600" />, bg: 'bg-blue-50 border-blue-100 hover:border-blue-200' },
+              { label: 'Manage Users', sub: 'People and profiles', href: '/admin/users', icon: <Users className="w-5 h-5 text-blue-600" />, bg: 'bg-blue-50 border-blue-100 hover:border-blue-200' },
               { label: 'Audit Logs', sub: 'View all activity', href: '/admin/audit', icon: <FileText className="w-5 h-5 text-emerald-600" />, bg: 'bg-emerald-50 border-emerald-100 hover:border-emerald-200' },
               { label: 'Risk Dashboard', sub: 'AI risk scores', href: '/admin/risk', icon: <ShieldAlert className="w-5 h-5 text-amber-600" />, bg: 'bg-amber-50 border-amber-100 hover:border-amber-200' },
               { label: 'Broadcast', sub: 'Send notifications', href: '/admin/notifications', icon: <Bell className="w-5 h-5 text-indigo-600" />, bg: 'bg-indigo-50 border-indigo-100 hover:border-indigo-200' },
               { label: 'AI Teams', sub: 'Smart formation', href: '/admin/teams', icon: <Bot className="w-5 h-5 text-violet-600" />, bg: 'bg-violet-50 border-violet-100 hover:border-violet-200' },
-              { label: 'Topics', sub: 'Topic overview', href: '/admin/audit?entity_type=topic', icon: <FileText className="w-5 h-5 text-pink-600" />, bg: 'bg-pink-50 border-pink-100 hover:border-pink-200' },
+              { label: 'Topics', sub: 'Topic overview', href: '/admin/topics', icon: <FileText className="w-5 h-5 text-pink-600" />, bg: 'bg-pink-50 border-pink-100 hover:border-pink-200' },
             ].map((a, i) => (
               <Link key={i} href={a.href} className={`p-3.5 border rounded-xl transition-all text-center group cursor-pointer ${a.bg}`}>
                 <span className="flex items-center justify-center w-8 h-8 mx-auto mb-2 bg-white rounded-lg shadow-sm group-hover:scale-110 transition-transform">{a.icon}</span>

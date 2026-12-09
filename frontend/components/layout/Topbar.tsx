@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, CalendarDays, ChevronDown, LogOut, Menu, Search, Settings, Sparkles, X, ChevronRight, Home } from 'lucide-react';
 import SettingsModal, { UserProfile } from '../ui/SettingsModal';
+import { demoCommand, demoSession } from '@/lib/demo';
 import api, { setStoredAccessToken } from '@/lib/api';
 import Link from 'next/link';
 
@@ -48,7 +49,8 @@ export default function Topbar({ title = 'Dashboard', role, onMenuToggle, userPr
   }, []);
 
   const handleLogout = async () => {
-    try { await api.post('/auth/logout'); } catch { /* Clear the local session regardless. */ }
+    try { if (demoSession()) { await demoCommand('exit'); window.location.assign('/demo'); return; }
+      await api.post('/auth/logout'); } catch { /* Clear the local session regardless. */ }
     setStoredAccessToken(null);
     localStorage.removeItem('user');
     router.push('/login');

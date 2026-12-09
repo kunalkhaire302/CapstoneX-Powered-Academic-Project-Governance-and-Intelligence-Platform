@@ -52,7 +52,7 @@ function buildScopedWhere(req) {
   if (scope.institution_id) {
     where[Op.or] = [
       { institution_id: scope.institution_id },
-      { '$User.institution_id$': scope.institution_id },
+      { institution_id: null, '$user.institution_id$': scope.institution_id },
     ];
   }
 
@@ -86,8 +86,8 @@ function buildScopedWhere(req) {
         { action: { [Op.iLike]: q } },
         { entity_type: { [Op.iLike]: q } },
         { request_id: { [Op.iLike]: q } },
-        { '$User.name$': { [Op.iLike]: q } },
-        { '$User.email$': { [Op.iLike]: q } },
+        { '$user.name$': { [Op.iLike]: q } },
+        { '$user.email$': { [Op.iLike]: q } },
       ],
     });
   }
@@ -139,7 +139,7 @@ const listAuditLogs = async (req, res, next) => {
       }),
       AuditLog.findAll({
         where,
-        include: userInclude,
+        include: userInclude.map(include=>({...include,attributes:[]})),
         attributes: ['user_id'],
         group: ['audit_logs.user_id'],
         raw: true,
@@ -149,8 +149,8 @@ const listAuditLogs = async (req, res, next) => {
     const mapped = rows.map(row => {
       const plain = row.toJSON();
       return {
-        ...plain,
-        description: describeAction(plain.action),
+        ...plain, User: plain.user, created_at: plain.createdAt,
+        description: (plain.metadata_json?.source==='demo_fixture'?'Demo fixture · ':'') + describeAction(plain.action),
         metadata_json: sanitizeAuditMetadata(plain.metadata_json || {}),
         outcome: plain.outcome || 'success',
         category: plain.category || 'admin_action',
@@ -202,9 +202,9 @@ const exportAuditLogs = async (req, res, next) => {
     const csv = buildCsv(
       ['Timestamp', 'Actor', 'Role', 'Action', 'Description', 'Entity Type', 'Entity ID', 'Outcome', 'Request ID'],
       rows.map(r => [
-        r.created_at ? new Date(r.created_at).toISOString() : '',
-        r.User ? `${r.User.name} (${r.User.email})` : 'System / Removed Actor',
-        r.User?.role || 'system',
+        r.createdAt ? new Date(r.createdAt).toISOString() : '',
+        r.user ? `${r.user.name} (${r.user.email})` : 'System / Removed Actor',
+        r.user?.role || 'system',
         r.action,
         describeAction(r.action),
         r.entity_type || '',

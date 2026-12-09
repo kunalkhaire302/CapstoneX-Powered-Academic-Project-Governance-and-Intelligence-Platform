@@ -24,7 +24,7 @@ const sequelize = process.env.DATABASE_URL
         dialect: 'postgres',
         logging: sqlLogging,
         dialectOptions: dialectOptions(),
-        pool: { max: 20, min: 5, acquire: 30000, idle: 10000 },
+        pool: { max: process.env.CAPSTONEX_SANDBOX === '1' ? 8 : 20, min: process.env.CAPSTONEX_SANDBOX === '1' ? 0 : 5, acquire: 30000, idle: 10000 },
         define: { timestamps: true, underscored: true, freezeTableName: true },
       }
     );

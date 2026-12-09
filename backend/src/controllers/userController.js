@@ -177,7 +177,8 @@ const bulkImport = async (req, res, next) => {
           continue;
         }
 
-        const existingEmail = await User.findOne({ where: { email } });
+        if(process.env.CAPSTONEX_SANDBOX==='1' && !/^[^@\s]+@example\.invalid$/i.test(email)) return res.status(400).json({error:'Use a fictional address ending in @example.invalid.'});
+    const existingEmail = await User.findOne({ where: { email } });
         if (existingEmail) {
           results.errors.push({ email, reason: 'User with this email already exists' });
           results.skipped++;
@@ -303,6 +304,7 @@ const adminCreateUser = async (req, res, next) => {
       return res.status(400).json({ error: 'Name, email, and role are required.' });
     }
 
+    if(process.env.CAPSTONEX_SANDBOX==='1' && !/^[^@\s]+@example\.invalid$/i.test(email)) return res.status(400).json({error:'Use a fictional address ending in @example.invalid.'});
     const existingEmail = await User.findOne({ where: { email } });
     if (existingEmail) {
       return res.status(409).json({ error: 'An account with this email already exists.' });

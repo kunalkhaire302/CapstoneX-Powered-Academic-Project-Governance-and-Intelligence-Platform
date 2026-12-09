@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (process.env.CAPSTONEX_SANDBOX !== '1') require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -26,6 +26,9 @@ const recommendationRoutes = require('./routes/recommendationRoutes');
 const agentTeamRoutes = require('./routes/agentTeamRoutes');
 
 const app = express();
+if(process.env.CAPSTONEX_SANDBOX==='1'){
+  app.use((req,res,next)=>process.env.DEMO_PROXY_KEY && req.get('x-demo-proxy')===process.env.DEMO_PROXY_KEY ? next() : res.sendStatus(403));
+}
 const PORT = process.env.PORT || 5000;
 // Set the exact trusted proxy hop count in hosted environments.
 app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 0));
@@ -165,7 +168,7 @@ const startServer = async () => {
   }
 };
 
-if (process.env.NODE_ENV !== 'test') {
+if (process.env.NODE_ENV !== 'test' && process.env.CAPSTONEX_SANDBOX !== '1') {
   startServer();
 }
 
