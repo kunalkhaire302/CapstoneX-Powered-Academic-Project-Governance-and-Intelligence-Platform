@@ -29,7 +29,14 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  if (demoSession()) config.baseURL = demoApi;
+  if (demoSession()) {
+    if (!demoApi) {
+      const { demoSandboxAdapter } = await import('./demoSandbox');
+      config.adapter = demoSandboxAdapter;
+      return config;
+    }
+    config.baseURL = demoApi;
+  }
   const localToken = getStoredAccessToken();
   if (localToken) {
     config.headers.Authorization = `Bearer ${localToken}`;

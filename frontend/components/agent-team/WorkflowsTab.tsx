@@ -82,6 +82,7 @@ export function WorkflowsTab({
 
     const startSse = async () => {
       try {
+        if (demoSession() && !demoApi) return;
         const token = await getAccessToken();
         if (!token) return;
         const response = await fetch(`${demoSession() ? demoApi : apiBaseUrl}/agent-team/runs/${activeRun.id}/stream`, {

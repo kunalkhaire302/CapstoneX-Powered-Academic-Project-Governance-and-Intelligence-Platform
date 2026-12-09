@@ -37,8 +37,10 @@ export default function DemoEntry() {
     setError('');
     try {
       const current = demoSession();
-      if (current && Date.parse(current.expiresAt) > Date.now())
-        await demoCommand('role', { personId: current.people.find((p) => p.role === role)!.id });
+      const target = current && Date.parse(current.expiresAt) > Date.now()
+        ? current.people.find((p) => p.role === role)
+        : undefined;
+      if (target) await demoCommand('role', { personId: target.id });
       else await demoCommand('start', { role });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to open this workspace.');
