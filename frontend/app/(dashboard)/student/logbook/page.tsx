@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import { useCurrentUser } from '@/lib/hooks';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
+import { demoSession } from '@/lib/demo';
 
 interface Logbook {
   id: string;
@@ -15,7 +16,7 @@ interface Logbook {
   content: string;
   file_url: string | null;
   status: string;
-  created_at: string;
+  createdAt: string;
   feedback?: { comment: string }[];
 }
 
@@ -75,7 +76,8 @@ export default function StudentLogbookPage() {
         data.append('file', file);
       }
 
-      await api.post('/logbooks', data, {
+      if (!file) await api.post('/logbooks', {...formData,group_id:group.id,week_number:Number(formData.week_number)});
+      else await api.post('/logbooks', data, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
@@ -117,8 +119,14 @@ export default function StudentLogbookPage() {
                   </div>
                   <h3 className="text-base font-medium text-thunder">{entry.title}</h3>
                   <p className="text-sm text-thunder mt-2 whitespace-pre-wrap">{entry.content}</p>
-                  <p className="text-xs text-slate mt-2">{new Date(entry.created_at).toLocaleDateString()}</p>
+                  <p className="text-xs text-slate mt-2">{new Date(entry.createdAt).toLocaleDateString()}</p>
                   
+                  {['draft','revision_requested'].includes(entry.status) && <Button disabled={submitting} onClick={async()=>{
+                    setSubmitting(true);
+                    try{await api.put('/logbooks/'+entry.id+'/submit');await fetchData();}
+                    catch{alert('Could not submit this entry. Reload to check its status.');}
+                    finally{setSubmitting(false);}
+                  }}>Submit for review</Button>}
                   {entry.file_url && (
                     <a href={entry.file_url} target="_blank" rel="noreferrer" className="inline-block mt-3 text-sm text-brand hover:underline">
                       📄 View Attachment
@@ -144,7 +152,7 @@ export default function StudentLogbookPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
             <div className="p-5 border-b border-border flex justify-between items-center">
-              <h3 className="text-lg font-display text-thunder">Submit Logbook</h3>
+              <h3 className="text-lg font-display text-thunder">New logbook entry</h3>
               <button onClick={() => setShowModal(false)} className="text-slate hover:text-thunder text-xl">&times;</button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -155,7 +163,7 @@ export default function StudentLogbookPage() {
                     type="number"
                     required
                     min="1"
-                    max="15"
+                    max="20"
                     className="w-full px-3 py-2 border border-border rounded-lg text-sm"
                     value={formData.week_number}
                     onChange={(e) => setFormData({ ...formData, week_number: e.target.value })}
@@ -182,20 +190,19 @@ export default function StudentLogbookPage() {
                   onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                 ></textarea>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-thunder mb-1">Attachment (PDF/Image) - Required</label>
+              {!demoSession() && <div>
+                <label className="block text-sm font-medium text-thunder mb-1">Attachment (PDF/Image, optional)</label>
                 <input
                   type="file"
-                  required
                   accept=".pdf,image/*"
                   onChange={(e) => setFile(e.target.files ? e.target.files[0] : null)}
                   className="w-full text-sm text-slate file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-surface file:text-thunder hover:file:bg-border transition-all"
                 />
-              </div>
+              </div>}
               <div className="pt-4 flex justify-end gap-3">
                 <Button variant="outline" type="button" onClick={() => setShowModal(false)}>Cancel</Button>
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? 'Uploading...' : 'Submit Logbook'}
+                  {submitting ? 'Saving…' : 'Save draft'}
                 </Button>
               </div>
             </form>

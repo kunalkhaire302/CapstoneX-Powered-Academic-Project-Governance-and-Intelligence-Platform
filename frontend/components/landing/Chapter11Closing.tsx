@@ -85,8 +85,7 @@ export default function Chapter11Closing() {
             data-closing-reveal
             className="mx-auto mt-6 max-w-xl text-base leading-7 text-slate-300"
           >
-            Launch the interactive Student, Mentor, or Admin demo workspace from the sign-in
-            control room, or register a new student account.
+            Launch the interactive Student, Mentor, or Admin demo workspace with fictional academic records.
           </p>
 
           <div
@@ -94,10 +93,10 @@ export default function Chapter11Closing() {
             className="mt-9 flex flex-wrap items-center justify-center gap-4"
           >
             <Link
-              href="/login"
+              href="/demo"
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_14px_34px_rgba(79,70,229,0.45)] transition-all hover:-translate-y-0.5 hover:bg-indigo-500"
             >
-              Open Workspace & Demo Access
+              Try Interactive Demo
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
@@ -122,7 +121,7 @@ export default function Chapter11Closing() {
               return (
                 <Link
                   key={item.title}
-                  href="/login"
+                  href="/demo"
                   className="group rounded-2xl border border-white/10 bg-white/[0.04] p-4 transition-colors hover:border-indigo-400/50 hover:bg-white/[0.08]"
                 >
                   <div className="flex items-center justify-between">

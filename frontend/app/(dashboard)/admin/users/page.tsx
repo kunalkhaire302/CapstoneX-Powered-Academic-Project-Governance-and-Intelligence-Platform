@@ -126,9 +126,10 @@ export default function AdminUsersPage() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const { getAccessToken } = await import('@/lib/api');
+      const { getAccessToken, apiBaseUrl } = await import('@/lib/api');
+      const { demoApi, demoSession } = await import('@/lib/demo');
       const token = await getAccessToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/users/bulk-import`, {
+      const res = await fetch(`${demoSession() ? demoApi : apiBaseUrl}/users/bulk-import`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`

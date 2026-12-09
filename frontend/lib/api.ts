@@ -1,3 +1,4 @@
+import { demoApi, demoSession, endDemo } from './demo';
 import axios from 'axios';
 import { auth } from './firebase';
 
@@ -5,7 +6,7 @@ const ACCESS_TOKEN_KEY = 'capstonex_access_token';
 
 export function getStoredAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  return demoSession()?.accessToken || sessionStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
 export function setStoredAccessToken(token: string | null) {
@@ -28,6 +29,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
+  if (demoSession()) config.baseURL = demoApi;
   const localToken = getStoredAccessToken();
   if (localToken) {
     config.headers.Authorization = `Bearer ${localToken}`;
@@ -54,6 +56,13 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config as (typeof error.config & { _retry?: boolean }) | undefined;
+    if (demoSession() && error.response?.status === 401) {
+      if (originalRequest?.headers?.Authorization === 'Bearer '+demoSession()?.accessToken) {
+        endDemo();
+        window.location.assign('/demo');
+      }
+      return Promise.reject(error);
+    }
     const isAuthRequest = ['/auth/login', '/auth/refresh', '/auth/register', '/auth/reset-password', '/auth/forgot-password'].some(path => originalRequest?.url === path);
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthRequest) {

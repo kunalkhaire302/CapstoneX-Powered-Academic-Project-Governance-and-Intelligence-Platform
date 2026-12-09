@@ -1,5 +1,6 @@
 'use client';
 
+import { profileStorage } from '@/lib/demo';
 import { useEffect, useState } from 'react';
 import Modal from './Modal';
 import Input from './Input';
@@ -36,10 +37,10 @@ export default function SettingsModal({ isOpen, onClose, profile, onSaveProfile 
     
     try {
       const { data } = await api.put('/users/profile', { name: formData.name, bio: formData.bio });
-      const savedUser = localStorage.getItem('user');
+      const savedUser = profileStorage().getItem('user');
       if (savedUser) {
         const parsed = JSON.parse(savedUser);
-        localStorage.setItem('user', JSON.stringify({ ...parsed, ...data.user }));
+        profileStorage().setItem('user', JSON.stringify({ ...parsed, ...data.user }));
       }
 
       onSaveProfile({ ...formData, ...data.user });

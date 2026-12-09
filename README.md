@@ -25,6 +25,12 @@
 
 ---
 
+## Interactive academic demo
+
+Visitors can open `/demo` on a configured frontend and choose Administrator, Mentor or Student. Each visit gets a temporary PostgreSQL database with a fictional university, existing projects and students awaiting allocation. Use the workspace banner to switch identities, follow a guided scenario or restore the starting data.
+
+For local setup, deployment configuration, dataset sizes, screenshots and acceptance results, see the [interactive demo guide](docs/INTERACTIVE_DEMO.md).
+
 ## 👋 For Recruiters & Reviewers
 
 > **TL;DR** — CapstoneX combines a Next.js client, Express governance API, PostgreSQL persistence, and FastAPI AI runtimes. The backend and focused governed AI Team runtime have deployment evidence; the complete ML workload, model quality, monitoring, migrations, recovery, and full lifecycle E2E coverage are not production-verified.

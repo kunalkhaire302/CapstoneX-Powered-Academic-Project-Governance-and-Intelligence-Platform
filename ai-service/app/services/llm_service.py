@@ -10,6 +10,7 @@ import os
 import random
 import re
 import time
+from app import demo_budget
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,11 @@ def _strip_json_fences(text: str) -> str:
     return cleaned
 
 
+async def _bounded_completion(client, **request):
+    demo_budget.reserve(request["messages"], request["max_tokens"])
+    return await client.chat.completions.create(**request)
+
+
 def _build_client(api_key: str) -> Any:
     base_url = os.getenv("OPENAI_BASE_URL")
     return AsyncOpenAI(
@@ -177,7 +183,7 @@ async def _generate_openai_structured(
     for model_name in _candidate_models():
         for attempt in range(max_attempts):
             try:
-                response = await client.chat.completions.create(
+                response = await _bounded_completion(client,
                     model=model_name,
                     messages=[
                         {"role": "system", "content": system_prompt},
@@ -246,7 +252,7 @@ async def generate_chat_response(
 
     for model_name in _candidate_models():
         try:
-            response = await client.chat.completions.create(
+            response = await _bounded_completion(client,
                 model=model_name,
                 messages=chat_messages,
                 response_format={"type": "json_object"},
@@ -281,7 +287,7 @@ async def generate_text(prompt: str, system_prompt: str = "You are a helpful ass
         client = _build_client(api_key)
         for model_name in _candidate_models():
             try:
-                response = await client.chat.completions.create(
+                response = await _bounded_completion(client,
                     model=model_name,
                     messages=[
                         {"role": "system", "content": system_prompt},

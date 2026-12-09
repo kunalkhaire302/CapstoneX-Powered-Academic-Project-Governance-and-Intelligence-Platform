@@ -288,7 +288,7 @@ export default function Chapter06Roles() {
                         {slide.handoffTarget}
                       </span>
                       <Link
-                        href="/login"
+                        href="/demo"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-800"
                       >
                         Try {slide.role} workspace

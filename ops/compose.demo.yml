@@ -1,0 +1,75 @@
+name: capstonex-interactive
+services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: demo_control
+      POSTGRES_USER: cx_demo_owner
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?provide a random dedicated database password}
+    volumes:
+      - demo_database:/var/lib/postgresql/data
+      - ./demo-init.sql:/docker-entrypoint-initdb.d/01-demo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cx_demo_owner -d demo_control"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+  migrate:
+    build: ../backend
+    environment:
+      DB_NAME: demo_template_v1
+      DB_HOST: database
+      DB_USER: cx_demo_owner
+      DB_PASS: ${DEMO_DB_PASSWORD:?}
+      DB_SSL_MODE: disable
+    command: ["node","src/scripts/bootstrapDatabase.js"]
+    depends_on:
+      database: {condition: service_healthy}
+    networks: [private]
+  gateway:
+    build: ../backend
+    command: ["node","src/demo/gateway.js"]
+    environment:
+      CAPSTONEX_DEMO_HOST: "1"
+      DEMO_DB_HOST: database
+      DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:?}
+      DEMO_BIND: 0.0.0.0
+      DEMO_CAPACITY: ${DEMO_CAPACITY:-4}
+      DEMO_TTL_MINUTES: ${DEMO_TTL_MINUTES:-45}
+      DEMO_REFERENCE_DATE: ${DEMO_REFERENCE_DATE:-}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      DEMO_SIZE: ${DEMO_SIZE:-standard}
+      DEMO_AI_SERVICE_URL: ${DEMO_AI_SERVICE_URL:-}
+      DEMO_AI_INTERNAL_SECRET: ${DEMO_AI_INTERNAL_SECRET:-}
+      FRONTEND_URL: ${DEMO_FRONTEND_ORIGIN:-http://localhost:3096}
+    ports: ["127.0.0.1:5096:5050"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    networks: [private,edge]
+  web:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${DEMO_PUBLIC_API:-http://localhost:5096/api}
+        NEXT_PUBLIC_DEMO_API_URL: ${DEMO_PUBLIC_API:-http://localhost:5096/api}
+    ports: ["127.0.0.1:3096:3000"]
+    networks: [edge]
+  inference:
+    profiles: [ai]
+    build: ../ai-service
+    command: ["uvicorn","app.demo_api:app","--host","0.0.0.0","--port","8000","--workers","1"]
+    environment:
+      DEMO_AI_SIGNING_SECRET: ${DEMO_AI_INTERNAL_SECRET:-}
+      LLM_PROVIDER: fallback
+      EMBEDDING_PROVIDER: hashing
+      DEMO_BUDGET_DB: /tmp/demo-budget.sqlite
+      FAISS_INDEX_PATH: /tmp/demo-index
+    networks: [private]
+volumes:
+  demo_database:
+networks:
+  private:
+    internal: true
+  edge:

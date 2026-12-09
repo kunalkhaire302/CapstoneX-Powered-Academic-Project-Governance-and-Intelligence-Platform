@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { demoApi, demoSession } from '@/lib/demo';
 import api, { apiBaseUrl, getAccessToken } from '@/lib/api';
 import type { AgentDef, AgentRun, Role, WorkflowDef, WorkspaceTab } from './types';
 
@@ -83,7 +84,7 @@ export function WorkflowsTab({
       try {
         const token = await getAccessToken();
         if (!token) return;
-        const response = await fetch(`${apiBaseUrl}/agent-team/runs/${activeRun.id}/stream`, {
+        const response = await fetch(`${demoSession() ? demoApi : apiBaseUrl}/agent-team/runs/${activeRun.id}/stream`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });

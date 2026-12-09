@@ -1,3 +1,4 @@
+import { profileStorage } from '@/lib/demo';
 import { useState, useEffect, useCallback } from 'react';
 import api from './api';
 
@@ -30,7 +31,7 @@ export function useCurrentUser() {
   const [user, setUser] = useState<any>(null);
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('user');
+      const stored = profileStorage().getItem('user');
       if (stored) setUser(JSON.parse(stored));
     }
   }, []);

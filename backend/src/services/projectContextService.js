@@ -58,6 +58,7 @@ async function buildProjectContextSnapshot(user, groupId, userSuppliedContext = 
     memories,
     openActions,
     recentAudits,
+    milestones,
   ] = await Promise.all([
     group.institution_id ? Institution.findByPk(group.institution_id, { attributes: ['id', 'name', 'domain', 'settings_json'] }) : null,
     Topic.findAll({ where: { group_id: groupId }, order: [['created_at', 'DESC']], limit: 10 }),
@@ -74,7 +75,7 @@ async function buildProjectContextSnapshot(user, groupId, userSuppliedContext = 
     Evaluation.findAll({
       where: {
         group_id: groupId,
-        ...(user.role === 'student' ? { published_at: { [Op.ne]: null } } : {}),
+        ...(user.role === 'student' ? { published_at: { [Op.ne]: null }, [Op.or]: [{ student_id: null }, { student_id: user.id }] } : {}),
       },
       order: [['submitted_at', 'DESC']],
       limit: 15,
@@ -112,6 +113,7 @@ async function buildProjectContextSnapshot(user, groupId, userSuppliedContext = 
       order: [['createdAt', 'DESC']],
       limit: 10,
     }),
+    sequelize.query('SELECT id,title,due_at,completed_at,evidence FROM project_deliverables WHERE group_id=:groupId ORDER BY due_at LIMIT 40',{replacements:{groupId},type:QueryTypes.SELECT}),
   ]);
 
   const approvedTopic = topics.find(t => t.status === 'approved') || null;
@@ -147,6 +149,10 @@ async function buildProjectContextSnapshot(user, groupId, userSuppliedContext = 
       timestamp: group.updatedAt || group.createdAt,
     },
   ];
+
+  for(const item of milestones || []) {
+    evidenceManifest.push({id:'db-milestone-'+item.id, type:'project_context',record_type:'milestone',record_id:item.id,title:item.title,detail:item.evidence || 'Open milestone due '+new Date(item.due_at).toISOString(),timestamp:item.completed_at || item.due_at});
+  }
 
   if (activeTopic) {
     evidenceManifest.push({
@@ -210,6 +216,7 @@ async function buildProjectContextSnapshot(user, groupId, userSuppliedContext = 
   }
 
   const verifiedDb = {
+    milestones,
     institution: institution ? { id: institution.id, name: institution.name, domain: institution.domain } : null,
     group: {
       id: group.id,

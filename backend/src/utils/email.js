@@ -21,6 +21,13 @@ const transporter = nodemailer.createTransport({
  */
 const sendEmail = async ({ to, subject, html, text }) => {
   try {
+    if (process.env.CAPSTONEX_SANDBOX === '1') {
+      const { Notification, User } = require('../models');
+      const owner=await User.findOne({where:{role:'admin'},order:[['created_at','ASC']]});
+      if(owner) await Notification.create({user_id:owner.id,type:'system',title:'Demo outbox · '+subject,
+        body:'Simulated delivery to '+to+'\n\n'+(text || html.replace(/<[^>]*>/g,'')),metadata_json:{delivery:'simulated'}});
+      return {success:false,reason:'Simulated demo delivery'};
+    }
     if (!process.env.SMTP_USER) {
       logger.warn('SMTP not configured — email not sent');
       return { success: false, reason: 'SMTP not configured' };

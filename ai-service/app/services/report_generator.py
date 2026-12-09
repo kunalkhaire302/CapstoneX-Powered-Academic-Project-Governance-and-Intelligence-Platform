@@ -8,6 +8,7 @@ import io
 import logging
 from typing import Dict, List
 from datetime import datetime
+from xml.sax.saxutils import escape
 
 try:
     from reportlab.lib.pagesizes import letter, A4
@@ -44,7 +45,7 @@ def generate_department_pdf_report(department: str, metrics: Dict, top_projects:
     story = []
     
     # Title
-    story.append(Paragraph(f"CapstoneX Department Report: {department}", title_style))
+    story.append(Paragraph(f"CapstoneX Department Report: {escape(department)}", title_style))
     story.append(Spacer(1, 0.25 * inch))
     
     story.append(Paragraph(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}", normal_style))

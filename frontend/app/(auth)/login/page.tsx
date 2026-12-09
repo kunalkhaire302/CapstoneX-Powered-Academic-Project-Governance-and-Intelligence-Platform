@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, Eye, EyeOff, GraduationCap, Loader2, Lock, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Check, Eye, EyeOff, Loader2, Lock, Mail, Sparkles } from 'lucide-react';
+import { demoSession, endDemo } from '@/lib/demo';
 import { apiBaseUrl, setStoredAccessToken } from '@/lib/api';
 
 type Role = 'student' | 'mentor' | 'admin';
@@ -12,13 +13,7 @@ type LoginUser = { id: string; name: string; email: string; role: Role; departme
 type LoginResponse = { accessToken?: string; error?: string; user?: LoginUser };
 type AuthenticatedLoginResponse = { accessToken: string; user: LoginUser };
 
-const DEMO_PASSWORD = 'CapstoneX@2024';
 const roles: Record<Role, string> = { student: '/student', mentor: '/mentor', admin: '/admin' };
-const demos = [
-  { role: 'student' as Role, title: 'Student', email: 'student1@capstonex.com', caption: 'Open my project space', icon: GraduationCap },
-  { role: 'mentor' as Role, title: 'Mentor', email: 'mentor1@capstonex.com', caption: 'Review project teams', icon: Users },
-  { role: 'admin' as Role, title: 'Administrator', email: 'admin@capstonex.com', caption: 'Oversee the platform', icon: ShieldCheck },
-];
 
 const wait = (milliseconds: number) => new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
 const isTransientSignInFailure = (error: unknown) =>
@@ -67,7 +62,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [error, setError] = useState('');
 
   const authenticate = async (loginEmail: string, loginPassword: string) => {
@@ -77,6 +71,7 @@ export default function LoginPage() {
       // Login uses the returned access token directly. It does not depend on
       // third-party refresh cookies or any Firebase client state.
       const data = await requestLogin(loginEmail, loginPassword);
+      if(demoSession()) endDemo();
       setStoredAccessToken(data.accessToken);
       localStorage.setItem('user', JSON.stringify(data.user));
       router.replace(roles[data.user.role]);
@@ -95,12 +90,6 @@ export default function LoginPage() {
     await authenticate(email, password);
   };
 
-  const openDemo = async (role: Role, demoEmail: string) => {
-    setSelectedRole(role);
-    setEmail(demoEmail);
-    setPassword(DEMO_PASSWORD);
-    await authenticate(demoEmail, DEMO_PASSWORD);
-  };
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#f7f6f2] text-thunder">
@@ -194,42 +183,9 @@ export default function LoginPage() {
               <button id="login-submit" type="submit" disabled={loading} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-thunder text-sm font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:-translate-y-0.5 hover:bg-[#1c3147] disabled:cursor-not-allowed disabled:opacity-70">
                 {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> Signing you in…</> : <>Sign in securely <ArrowRight className="h-4 w-4" /></>}
               </button>
-              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                <h2 className="font-semibold text-slate-900">Demo credentials</h2>
-                <dl className="mt-2 space-y-2">
-                  {demos.map(({ role, title, email }) => (
-                    <div key={role} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                      <dt className="text-slate-600">{title}</dt>
-                      <dd className="select-all break-all font-mono text-xs leading-5 text-slate-900">{email}</dd>
-                    </div>
-                  ))}
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-200 pt-2">
-                    <dt className="text-slate-600">Password for all roles</dt>
-                    <dd className="select-all font-mono text-xs leading-5 text-slate-900">{DEMO_PASSWORD}</dd>
-                  </div>
-                </dl>
-              </div>
+              <Link href="/demo" className="mt-4 flex min-h-12 items-center justify-center rounded-xl border border-slate-300 text-sm font-semibold">Try Interactive Demo</Link>
             </form>
 
-            {process.env.NEXT_PUBLIC_ENABLE_DEMO === 'true' && <div className="mt-6">
-              <div className="flex items-center gap-3"><div className="h-px flex-1 bg-slate-200" /><span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Explore the demo</span><div className="h-px flex-1 bg-slate-200" /></div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                {demos.map((demo, index) => {
-                  const Icon = demo.icon;
-                  const active = selectedRole === demo.role;
-                  const classes = active
-                    ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-100'
-                    : 'border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-card';
-                  return (
-                    <motion.button key={demo.role} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.14 + index * 0.07 }} type="button" disabled={loading} onClick={() => openDemo(demo.role, demo.email)} className={'group rounded-2xl border p-3 text-left transition ' + classes}>
-                      <span className="flex items-center justify-between"><span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-700 transition group-hover:bg-thunder group-hover:text-white"><Icon className="h-4 w-4" /></span><ArrowRight className="h-3.5 w-3.5 text-slate-400" /></span>
-                      <span className="mt-3 block text-sm font-bold text-slate-800">{demo.title}</span>
-                      <span className="mt-1 block text-[11px] leading-4 text-slate-500">{demo.caption}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>}
 
             <p className="mt-8 text-center text-sm text-slate-600">New to CapstoneX? <Link href="/register" className="font-semibold text-brand-700 hover:text-brand-800">Create your account</Link></p>
           </motion.div>

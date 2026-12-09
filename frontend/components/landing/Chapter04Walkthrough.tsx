@@ -621,6 +621,7 @@ export default function Chapter04Walkthrough() {
           </div>
         </div>
       </div>
+    <div className="mx-auto mt-6 max-w-6xl px-6"><a href="/demo" className="font-semibold underline underline-offset-4">Try Interactive Demo</a></div>
     </section>
   );
 }

@@ -16,6 +16,7 @@ router.post('/:id/allocate-mentor', checkRole('admin'), validate(Joi.object({ me
 router.get('/', listGroups);
 router.get('/:id', getGroup);
 router.get('/:id/workspace', require('../controllers/workspaceController'));
+router.put('/:id/milestones/:item', validate(Joi.object({evidence:Joi.string().trim().min(10).max(2000).required()})), require('../controllers/deliverableController'));
 router.put('/:id', checkRole('admin', 'mentor'), updateGroup);
 
 module.exports = router;

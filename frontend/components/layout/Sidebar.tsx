@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useEffect, useState, useRef } from 'react';
 import { auth } from '@/lib/firebase';
 import { signOut } from 'firebase/auth';
+import { demoCommand, demoSession } from '@/lib/demo';
 import api, { setStoredAccessToken } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
@@ -119,6 +120,7 @@ export default function Sidebar({ role = 'student', userName = '', userRole = ''
 
   const handleLogout = async () => {
     try {
+      if (demoSession()) { await demoCommand('exit'); window.location.assign('/demo'); return; }
       await api.post('/auth/logout');
       if (auth) await signOut(auth);
     } catch(e) {

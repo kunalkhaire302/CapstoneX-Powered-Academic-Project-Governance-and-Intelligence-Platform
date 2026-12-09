@@ -195,10 +195,10 @@ export default function Chapter01Hero() {
             className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
           >
             <Link
-              href="/login"
+              href="/demo"
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_32px_rgba(79,70,229,0.42)] transition-all hover:-translate-y-0.5 hover:bg-indigo-500"
             >
-              Explore demo workspace
+              Try Interactive Demo
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link

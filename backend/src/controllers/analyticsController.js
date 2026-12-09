@@ -267,7 +267,7 @@ const getSystemAnalytics = async (req, res, next) => {
       // Keep recentActivity key for legacy unit contract compatibility if referenced
       recentActivity: {
         submissionsLast7Days: logbooks.filter(l => l.submitted_at && new Date(l.submitted_at) >= new Date(Date.now() - 7 * 86400000)).length,
-        evaluationsThisMonth: evaluations.filter(e => e.submitted_at && new Date(e.submitted_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).length,
+        evaluationsThisMonth: evaluations.filter(e => e.published_at && new Date(e.published_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).length,
       },
       _scopeCountCheck: childGroupInclude.length,
     });

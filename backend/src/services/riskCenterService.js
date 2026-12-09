@@ -59,7 +59,7 @@ async function computeGroupIndicators(group, institutionId) {
   try {
     const { sequelize } = require('../models');
     const [dlRows] = await sequelize.query(
-      'SELECT week_number, deadline FROM logbook_deadlines WHERE group_id = :gid OR (institution_id = :iid AND group_id IS NULL) ORDER BY week_number ASC',
+      'SELECT week_number, due_at AS deadline FROM logbook_deadlines WHERE group_id = :gid ORDER BY week_number ASC',
       { replacements: { gid: group.id, iid: institutionId } },
     );
     const submittedWeeks = new Set(logbooks.map(l => l.week_number));
@@ -103,6 +103,12 @@ async function computeGroupIndicators(group, institutionId) {
       evidence_type: 'logbook_deadline',
     });
   }
+  const [overdueMilestones] = await require('../models').sequelize.query(
+    'SELECT id,title,due_at FROM project_deliverables WHERE group_id=:group AND completed_at IS NULL AND due_at<now() ORDER BY due_at LIMIT 8',
+    {replacements:{group:group.id}}
+  );
+  if(overdueMilestones.length) factors.push({factor:'Overdue project milestones',severity:'medium',
+    detail:overdueMilestones.map(m=>m.title).join(', '),evidence_type:'milestone',evidence_ids:overdueMilestones.map(m=>m.id)});
   if (lateLogbooks > 0) {
     factors.push({
       factor: `${lateLogbooks} late logbook submission(s)`,
@@ -116,6 +122,7 @@ async function computeGroupIndicators(group, institutionId) {
   if (deadlinesTotal === 0) missingInfo.push('No weekly logbook deadlines configured for cohort/group.');
 
   const fingerprintPayload = {
+    overdueMilestones:overdueMilestones.map(m=>m.id),
     status: group.status,
     mentor_id: group.mentor_id,
     membersCount,
@@ -304,7 +311,7 @@ async function assessProjectRisk(user, groupId, { force = false } = {}) {
   let finalScore = deterministicScore;
   let finalLabel = deterministicScore >= 0.6 ? 'high' : deterministicScore >= 0.25 ? 'medium' : 'low';
   let assessmentMethod = 'deterministic_indicators';
-  let scoreSemantics = 'indicator_weighted_risk_index (higher score indicates stronger intervention priority)';
+  let scoreSemantics = 'indicator_weighted_risk_index';
   let modelVersion = 'deterministic-v3.0';
   let contributingFactors = [...indicators.factors];
 
@@ -342,7 +349,7 @@ async function assessProjectRisk(user, groupId, { force = false } = {}) {
     score: finalScore,
     label: finalLabel,
     assessment_method: assessmentMethod,
-    score_semantics: scoreSemantics,
+    score_semantics: String(scoreSemantics).slice(0, 80),
     model_version: modelVersion,
     context_version: indicators.contextVersion,
     summary: summaryText,

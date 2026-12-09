@@ -348,7 +348,9 @@ const analyzeProblem = async (req, res, next) => {
             key => Number.isFinite(raw.scores?.[key]) && raw.scores[key] >= 0 && raw.scores[key] <= 100,
           )
         ) {
-          report = { ...raw, analysis_mode: 'model_backed' };
+          report = { ...raw, analysis_mode: raw.analysis_mode || 'model_backed' };
+        } else {
+          return res.status(502).json({ error: 'The analysis service returned an incomplete score report. Please retry.' });
         }
       } catch (aiErr) {
         logger.warn(`AI problem analysis unavailable, using deterministic checks: ${aiErr.message}`);

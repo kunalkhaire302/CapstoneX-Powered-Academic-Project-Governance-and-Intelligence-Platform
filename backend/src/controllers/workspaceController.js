@@ -18,12 +18,13 @@ module.exports = async function workspace(req,res,next) {
       grades[Op.or]=[{student_id:null},{student_id:req.user.id}];
       books.student_id=req.user.id;
     }
-    const [topics,evaluations,logbooks,meetings,deadlines]=await Promise.all([
+    const [topics,evaluations,logbooks,meetings,deadlines,deliverables]=await Promise.all([
       Topic.findAll({where:{group_id},order:[['submitted_at','DESC']]}),
       Evaluation.findAll({where:grades,include:[{model:User,as:'evaluated_student',attributes:['name']}],order:[['submitted_at','DESC']]}),
       Logbook.findAll({where:books,attributes:['id','title','week_number','status','submitted_at'],order:[['week_number','DESC']]}),
       Meeting.findAll({where:{group_id,status:'scheduled',scheduled_at:{[Op.gte]:new Date()}},order:[['scheduled_at','ASC']]}),
       sequelize.query('SELECT week_number,due_at FROM logbook_deadlines WHERE group_id=:group_id ORDER BY week_number',{replacements:{group_id},type:QueryTypes.SELECT}),
+      sequelize.query('SELECT id,title,due_at,completed_at,evidence,document_text FROM project_deliverables WHERE group_id=:group_id ORDER BY due_at',{replacements:{group_id},type:QueryTypes.SELECT}),
     ]);
     const events=await AuditLog.findAll({where:{[Op.or]:[
       {entity_type:'group',entity_id:group_id},
@@ -31,6 +32,6 @@ module.exports = async function workspace(req,res,next) {
       {entity_type:'evaluation',entity_id:{[Op.in]:evaluations.map(e=>e.id)}},
       {entity_type:'logbook',entity_id:{[Op.in]:logbooks.map(l=>l.id)}},
     ]},attributes:['id','action','createdAt'],order:[['createdAt','DESC']],limit:100});
-    res.json({group,topics,evaluations,logbooks,meetings,deadlines,events});
+    res.json({group,topics,evaluations,logbooks,meetings,deadlines,deliverables,events});
   } catch(error){next(error);}
 };

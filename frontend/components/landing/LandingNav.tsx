@@ -118,10 +118,10 @@ export default function LandingNav() {
             Sign in
           </Link>
           <Link
-            href="/login"
+            href="/demo"
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_20px_rgba(79,70,229,0.35)] transition-all hover:bg-indigo-500"
           >
-            Explore demo
+            Try Interactive Demo
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -170,11 +170,11 @@ export default function LandingNav() {
               Create account
             </Link>
             <Link
-              href="/login"
+              href="/demo"
               onClick={() => setMobileOpen(false)}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2.5 text-xs font-semibold text-white"
             >
-              Explore demo
+              Try Interactive Demo
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
