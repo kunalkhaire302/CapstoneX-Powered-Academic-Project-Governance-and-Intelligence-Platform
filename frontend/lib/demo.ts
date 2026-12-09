@@ -20,6 +20,7 @@ export function demoSession(): DemoSession | null {
 }
 export function endDemo() {
   sessionStorage.removeItem(storageKey);
+  sessionStorage.removeItem('capstonex.demo.sandbox.v1');
   sessionStorage.removeItem('capstonex.demo.guideOpen');
   sessionStorage.removeItem('capstonex.demo.entry');
   sessionStorage.removeItem('capstonex.demo.tour');
@@ -29,7 +30,10 @@ export async function demoCommand(
   action: 'start' | 'role' | 'reset' | 'exit',
   body: Record<string, string> = {}
 ) {
-  if (!demoApi) throw new Error('The interactive demo host is currently unavailable.');
+  if (!demoApi) {
+    const { sandboxCommand } = await import('./demoSandbox');
+    return sandboxCommand(action, body);
+  }
   const current = demoSession();
   if (action === 'start') {
     const key =

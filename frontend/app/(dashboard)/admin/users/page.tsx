@@ -128,6 +128,14 @@ export default function AdminUsersPage() {
     try {
       const { getAccessToken, apiBaseUrl } = await import('@/lib/api');
       const { demoApi, demoSession } = await import('@/lib/demo');
+      if (demoSession() && !demoApi) {
+        const { importDemoUsersFromCsv } = await import('@/lib/demoSandbox');
+        const data = await importDemoUsersFromCsv(file);
+        toast.success(data.message || 'Import successful');
+        setCsvModal(false);
+        fetchUsers();
+        return;
+      }
       const token = await getAccessToken();
       const res = await fetch(`${demoSession() ? demoApi : apiBaseUrl}/users/bulk-import`, {
         method: 'POST',
